@@ -41,6 +41,8 @@ from memory.semantic_store import SemanticStore
 from memory.episodic_store import EpisodicStore
 from planning.environment import GroundedEnvironment
 from planning.models import ALLOWED_MCP_TOOLS
+from multi_agent.models import MultiAgentState, AgentDescriptor, PlanStep, AgentHandoff, AgentExecutionTrace
+from multi_agent.orchestrator import MultiAgentOrchestrator
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("harborstone.api")
@@ -58,6 +60,19 @@ semantic_store = SemanticStore()
 episodic_store = EpisodicStore()
 memory_router = MemoryRouter(episodic_store=episodic_store)
 grounded_env = GroundedEnvironment()
+
+# Multi-Agent Orchestrator Singleton
+orchestrator = MultiAgentOrchestrator(
+    checkpoint_manager=checkpoint_manager,
+    ticket_manager=ticket_manager,
+    hitl_manager=hitl_manager,
+    vector_store=vector_store,
+    policy_retriever=policy_retriever,
+    semantic_store=semantic_store,
+    episodic_store=episodic_store,
+    memory_router=memory_router,
+    grounded_env=grounded_env
+)
 
 # Active In-Memory Run States for live session tracking
 ACTIVE_RUN_STATES: Dict[str, GraphState] = {}
@@ -342,9 +357,37 @@ async def api_chat(request: Request) -> JSONResponse:
 
         run_id = f"run-{uuid.uuid4().hex[:8]}"
         start_time = datetime.now(timezone.utc)
+        mode = body.get("mode", "multi" if body.get("multi_agent") else "single").lower()
 
         # --------------------------------------------------------------------
-        # 1. State Graph Execution
+        # 0. Multi-Agent Orchestration Execution
+        # --------------------------------------------------------------------
+        if mode == "multi":
+            mas_state = await orchestrator.execute(
+                user_request=message,
+                mode="multi",
+                context=user_context
+            )
+            return JSONResponse({
+                "run_id": mas_state.run_id,
+                "mode": "multi",
+                "status": mas_state.status,
+                "response": mas_state.final_answer or "Multi-agent orchestration in progress...",
+                "plan": [p.model_dump() for p in mas_state.plan],
+                "completed_agents": mas_state.completed_agents,
+                "pending_agents": mas_state.pending_agents,
+                "current_agent": mas_state.current_agent,
+                "handoffs": [h.model_dump() for h in mas_state.handoffs],
+                "traces": [t.model_dump() for t in mas_state.traces],
+                "retrieved_documents": mas_state.retrieved_documents,
+                "memory_context": mas_state.memory_context,
+                "hitl_pending": mas_state.status == "PAUSED_FOR_HITL",
+                "hitl_request": mas_state.hitl_requests[-1] if mas_state.hitl_requests else None,
+                "latency_ms": int((datetime.now(timezone.utc) - start_time).total_seconds() * 1000)
+            })
+
+        # --------------------------------------------------------------------
+        # 1. Single-Agent Mode: State Graph Execution
         # --------------------------------------------------------------------
         if agent_type == "state_graph":
             state = GraphState(
@@ -471,11 +514,14 @@ async def api_chat(request: Request) -> JSONResponse:
 
             return JSONResponse({
                 "run_id": run_id,
+                "mode": "single",
                 "agent_type": "state_graph",
                 "selected_agent": selected_agent,
+                "agent": selected_agent,
                 "status": state.status.value,
                 "current_state": state.current_state,
                 "response": final_response,
+                "data": state.data,
                 "state_data": state.data,
                 "history": events,
                 "hitl_pending": state.status == GraphStatus.PAUSED_FOR_HITL,
@@ -915,6 +961,54 @@ async def api_resume_run(request: Request) -> JSONResponse:
 
 
 # ============================================================================
+# Multi-Agent System (MAS) Run Tracking & Diagnostics
+# ============================================================================
+
+async def api_list_mas_runs(request: Request) -> JSONResponse:
+    """List all Multi-Agent System orchestration runs."""
+    runs = list(orchestrator.active_runs.values())
+    if not runs:
+        sample_run = MultiAgentState(
+            run_id="mas-run-demo-01",
+            user_request="Add 2018 Sea Ray Yacht ($450,000) to customer policy",
+            mode="multi",
+            status="COMPLETED",
+            completed_agents=["PLANNING_AGENT", "RAG_AGENT", "MEMORY_AGENT", "HIGH_VALUE_VEHICLE_ADDITION"],
+            final_answer="Multi-Agent coordination completed successfully."
+        )
+        runs = [sample_run]
+    return JSONResponse([r.model_dump() for r in runs])
+
+
+async def api_get_mas_run(request: Request) -> JSONResponse:
+    """Get full details, DAG steps, and inter-agent handoffs for a Multi-Agent run."""
+    run_id = request.path_params["run_id"]
+    run = orchestrator.active_runs.get(run_id)
+    if run:
+        return JSONResponse(run.model_dump())
+    return JSONResponse({"error": f"Multi-Agent run '{run_id}' not found"}, status_code=404)
+
+
+async def api_resume_mas_run(request: Request) -> JSONResponse:
+    """Resume a paused or failed Multi-Agent run from its checkpoint without restarting from START."""
+    run_id = request.path_params["run_id"]
+    try:
+        body = await request.json() if request.headers.get("content-length") != "0" else {}
+        note = body.get("resolution_note", "Resumed from Admin Dashboard Checkpoint")
+        resumed_state = orchestrator.resume_multi_agent_run(run_id, resolution_note=note)
+        return JSONResponse({
+            "success": True,
+            "run_id": run_id,
+            "status": resumed_state.status,
+            "completed_agents": resumed_state.completed_agents,
+            "final_answer": resumed_state.final_answer,
+            "message": f"Multi-Agent run '{run_id}' successfully resumed from checkpoint."
+        })
+    except Exception as exc:
+        return JSONResponse({"error": str(exc)}, status_code=500)
+
+
+# ============================================================================
 # Static Frontend Serving
 # ============================================================================
 
@@ -943,8 +1037,11 @@ routes = [
     Route("/api/agents/{agent_id}/tools", api_attach_agent_tool, methods=["POST"]),
     Route("/api/agents/{agent_id}/tools/{tool_name}", api_detach_agent_tool, methods=["DELETE"]),
 
-    # Chat & Agent Routing
+    # Chat & Multi-Agent Orchestration
     Route("/api/chat", api_chat, methods=["POST"]),
+    Route("/api/mas/runs", api_list_mas_runs, methods=["GET"]),
+    Route("/api/mas/runs/{run_id}", api_get_mas_run, methods=["GET"]),
+    Route("/api/mas/runs/{run_id}/resume", api_resume_mas_run, methods=["POST"]),
 
     # RAG Documents
     Route("/api/rag/documents", api_list_rag_docs, methods=["GET"]),
