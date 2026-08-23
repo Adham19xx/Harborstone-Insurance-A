@@ -120,6 +120,89 @@ The Grounded Environment (`planning/environment.py`) replaces superficial LLM se
 
 ---
 
+## Platform / UI + Admin System
+
+The Harborstone Marine Insurance platform provides a comprehensive **User Platform** and **Admin Dashboard** served via a unified REST API layer (`server_api.py`) and a modern Single-Page Application (`frontend/`).
+
+### 1. User Platform & Dynamic Agent Switching
+- **Interactive Chat Interface**: Live conversation stream with rich Markdown rendering, execution timers, run ID metadata, error recovery banners, and execution trace inspection.
+- **True Backend Agent Switching**: Changing the selected agent switches the underlying Python engine and execution path:
+  - **State Graph Workflows**:
+    - *Graph 1 (Auto Insurance Claim)*: Constrained ReAct evidence validation + Policy RAG + HITL threshold pause for claims > $10,000.
+    - *Graph 2 (Policy Cancellation & Retention)*: Tree of Thoughts (ToT) search for customer loyalty incentives + FastMCP pro-rata refund calculator ($150 cancellation fee).
+    - *Graph 3 (High-Value Vehicle Addition)*: Task Decomposition for required vessel documents + Constrained ReAct underwriting validation.
+  - **Planning & Decomposition System**:
+    - *Dynamic Decomposition DAG*: Interleaved replanning with runtime failure rerouting.
+    - *Static Decomposition-First DAG*: Acyclic upfront task breakdown.
+    - *Plan-and-Solve (PS)*: Deterministic actuarial math.
+    - *Tree of Thoughts (ToT)*: Deductible and coverage tradeoff exploration.
+    - *Grounded LATS*: MCTS guided by real underwriting rules in `GroundedEnvironment`.
+    - *Self-Refine & Reflexion*: Multi-trial self-correction loops.
+  - **RAG & Knowledge Retrieval**: Naive RAG, Hybrid Dense + BM25 with Reciprocal Rank Fusion, Agentic Multi-Hop, and Self-RAG verification.
+  - **Multi-Layer Memory**: Short-term conversation buffer, scratchpad, episodic router, and semantic fact consolidation.
+
+---
+
+### 2. Admin Dashboard Capabilities
+- **Agent Registry & MCP Tool Management**:
+  - Inspect all 6 system agents, operational status, and attached tools.
+  - Dynamically attach or detach registered FastMCP tools (`audit_high_risk_policies`, `get_customer_policies`, `get_vessel`, `check_vessel_eligibility`, `estimate_policy_premium_change`, `get_policy_update_requirements`, `apply_cancellation_rules`, `approve_claim`, `switch_user_role`).
+- **RAG Document Knowledge Base**:
+  - List indexed policy chunks, view metadata, and delete chunks.
+  - Upload and index new underwriting guidelines and policy clauses with automatic Chroma vector embedding and hybrid indexing.
+- **Human-in-the-Loop (HITL) Queue**:
+  - Live monitoring of paused state graph executions awaiting human decision.
+  - Single-click **Approve** and **Reject** actions calling `HITLManager.resolve()`, persisting audit decision notes and resuming the paused workflow.
+- **Failure Tickets & Checkpoint-Based Recovery**:
+  - Track persistent failure tickets across their strict lifecycle (`OPEN` $\to$ `INVESTIGATING` $\to$ `RESOLVED`).
+  - **Resolve & Resume Run**: Admin resolves the root cause and triggers true checkpoint recovery via `CheckpointManager`, resuming execution from the exact failed node **without restarting from START**.
+
+---
+
+### 3. API Transport & Dual Architecture (Mock vs. Real)
+The frontend API client layer (`frontend/api.js`) provides a typed contract with dynamic runtime switching:
+- **`RealApiAdapter`**: Sends async HTTP requests to the live FastAPI / Starlette backend (`server_api.py`).
+- **`MockApiAdapter`**: Deterministic local contract enabling offline testing and standalone frontend evaluation.
+
+---
+
+## Running the Web Platform & API
+
+1. **Start the Platform REST API & Web UI**:
+   ```bash
+   python server_api.py
+   ```
+   Open your browser at **`http://localhost:8000`**.
+
+2. **Run Platform & Subsystem Automated Tests (34/34 Pass)**:
+   ```bash
+   python -m pytest tests/test_platform_api.py state_graph/test_person2_suite.py planning_eval/test_planning_algorithms.py -v
+   ```
+
+---
+
+## Docker Deployment
+
+Reproducible single-command deployment using Docker & Docker Compose:
+
+1. **Build and Run with Docker Compose**:
+   ```bash
+   docker-compose up --build
+   ```
+
+2. **Manual Docker Build**:
+   ```bash
+   docker build -t harborstone-insurance-platform:latest .
+   docker run -p 8000:8000 --name harborstone-platform harborstone-insurance-platform:latest
+   ```
+
+3. **Container Health Check**:
+   ```bash
+   curl -f http://localhost:8000/api/health
+   ```
+
+---
+
 ## Prerequisites & Installation
 
 - Python 3.10+
@@ -133,7 +216,7 @@ cd Harborstone-Insurance-A
 pip install -r requirements.txt.txt
 pip install -r agent/requirements.txt
 pip install -r planning/requirements.txt
-pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx
+pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx uvicorn starlette httpx
 ```
 
 ## Running the Planning System
@@ -172,6 +255,7 @@ pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx
 - `check_vessel_eligibility(vessel_type, year_built, value)` — validates vessel underwriting rules.
 - `estimate_policy_premium_change(...)` — computes incremental premium.
 - `get_policy_update_requirements(...)` — returns required documentation checklist.
+- `apply_cancellation_rules(policy_id)` — evaluates cancellation fee and pro-rata refund.
 
 ---
 

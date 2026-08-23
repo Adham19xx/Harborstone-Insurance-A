@@ -3,6 +3,8 @@ __pycache__/
 *.py[codz]
 *$py.class
 .env
+router_logs.json
+db/episodic_memory.json
 
 # C extensions
 *.so
