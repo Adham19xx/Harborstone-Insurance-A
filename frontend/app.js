@@ -7,6 +7,7 @@ import { HarborstoneApi, setApiMode, getApiMode } from "./api.js";
 // Application State
 const state = {
     currentView: "user-chat-view",
+    executionMode: "multi", // "multi" or "single"
     agentType: "state_graph",
     selectedStateGraph: "AUTO_INSURANCE_CLAIM",
     planningMethod: "dynamic",
@@ -16,6 +17,7 @@ const state = {
     ragDocs: [],
     hitlRequests: [],
     tickets: [],
+    masRuns: [],
     messages: []
 };
 
@@ -25,6 +27,7 @@ const state = {
 document.addEventListener("DOMContentLoaded", () => {
     initNavigation();
     initModeSwitcher();
+    initMultiAgentControls();
     initAgentSelector();
     initChat();
     initModals();
@@ -50,12 +53,13 @@ function showToast(message, type = "success") {
 function initNavigation() {
     const navItems = document.querySelectorAll(".nav-item[data-view]");
     const viewTitles = {
-        "user-chat-view": { title: "User Chat Platform", subtitle: "Execute State Graphs, Planning Algorithms, and Knowledge Retrieval" },
+        "user-chat-view": { title: "Harborstone Multi-Agent Platform", subtitle: "Multi-Agent System Orchestration, Knowledge Grounding & Real-Time Traces" },
         "admin-overview-view": { title: "Admin Overview & Health", subtitle: "System-wide metrics, service status, and live diagnostics" },
         "admin-agents-view": { title: "Agent Registry & MCP Tools", subtitle: "Inspect agents and manage attached FastMCP tools" },
         "admin-rag-view": { title: "RAG Knowledge Base", subtitle: "Upload, inspect, and delete underwriting policy documents" },
         "admin-hitl-view": { title: "Human-in-the-Loop Approvals", subtitle: "Review and resolve paused state-graph decisions" },
-        "admin-tickets-view": { title: "Failure Tickets & Checkpoint Recovery", subtitle: "Investigate failures and resume runs from safe checkpoints" }
+        "admin-tickets-view": { title: "Failure Tickets & Checkpoint Recovery", subtitle: "Investigate failures and resume runs from safe checkpoints" },
+        "mas-runs-view": { title: "Multi-Agent System Runs", subtitle: "Inspect live multi-agent DAG executions, handoffs, and traces" }
     };
 
     navItems.forEach(item => {
@@ -258,6 +262,63 @@ function initAgentSelector() {
 }
 
 // ==========================================================================
+// Multi-Agent System (MAS) Mode Controls & Demos
+// ==========================================================================
+function initMultiAgentControls() {
+    const btnMulti = document.getElementById("btn-exec-multi");
+    const btnSingle = document.getElementById("btn-exec-single");
+    const panelMulti = document.getElementById("panel-multi-agent-info");
+    const panelSingle = document.getElementById("panel-single-agent-controls");
+    const chatHeaderName = document.getElementById("chat-header-agent-name");
+    const sidebarBadge = document.getElementById("sidebar-agent-badge");
+    const inputField = document.getElementById("chat-input-field");
+
+    btnMulti.addEventListener("click", () => {
+        state.executionMode = "multi";
+        btnMulti.classList.add("active");
+        btnSingle.classList.remove("active");
+        panelMulti.style.display = "block";
+        panelSingle.style.display = "none";
+        chatHeaderName.textContent = "Harborstone Multi-Agent System (MAS)";
+        sidebarBadge.textContent = "MAS Dynamic DAG";
+        showToast("Switched to Multi-Agent Orchestrator Mode");
+    });
+
+    btnSingle.addEventListener("click", () => {
+        state.executionMode = "single";
+        btnSingle.classList.add("active");
+        btnMulti.classList.remove("active");
+        panelMulti.style.display = "none";
+        panelSingle.style.display = "block";
+        chatHeaderName.textContent = "Single Agent Specialized Engine";
+        sidebarBadge.textContent = "Single Agent";
+        showToast("Switched to Single Agent Mode");
+    });
+
+    // 3 Deterministic MAS Demos
+    document.getElementById("btn-demo-1")?.addEventListener("click", () => {
+        state.executionMode = "multi";
+        btnMulti.click();
+        inputField.value = "Submit standard claim investigation of $7,500 for storm damage repair.";
+        inputField.focus();
+    });
+
+    document.getElementById("btn-demo-2")?.addEventListener("click", () => {
+        state.executionMode = "multi";
+        btnMulti.click();
+        inputField.value = "Request policy cancellation and pro-rata refund evaluation under Harborstone terms.";
+        inputField.focus();
+    });
+
+    document.getElementById("btn-demo-3")?.addEventListener("click", () => {
+        state.executionMode = "multi";
+        btnMulti.click();
+        inputField.value = "Endorse new 2018 Sea Ray Yacht ($450,000) onto customer policy #201 with grounded underwriting validation.";
+        inputField.focus();
+    });
+}
+
+// ==========================================================================
 // User Chat Controller
 // ==========================================================================
 function initChat() {
@@ -282,11 +343,12 @@ function initChat() {
         const loadingEl = document.createElement("div");
         loadingEl.className = "message-item assistant";
         loadingEl.id = loadingId;
+        const spinnerLabel = state.executionMode === "multi" ? "Multi-Agent System Orchestration in progress..." : `Executing ${state.selectedStateGraph}...`;
         loadingEl.innerHTML = `
             <div class="message-avatar">⚓</div>
             <div class="message-body">
                 <div class="message-bubble">
-                    <i class="fa-solid fa-spinner fa-spin"></i> Executing <strong>${state.selectedStateGraph}</strong>...
+                    <i class="fa-solid fa-spinner fa-spin"></i> <strong>${spinnerLabel}</strong>
                 </div>
             </div>
         `;
@@ -296,6 +358,7 @@ function initChat() {
         try {
             const payload = {
                 message,
+                mode: state.executionMode,
                 agent_type: state.agentType,
                 selected_agent: state.selectedStateGraph,
                 planning_method: state.planningMethod,
@@ -305,7 +368,10 @@ function initChat() {
                     customer_id: 101,
                     policy_id: 201,
                     claim_id: 301,
-                    vessel_id: 401
+                    vessel_id: 401,
+                    vessel_value: 450000.0,
+                    vessel_type: "Yacht",
+                    year_built: 2018
                 }
             };
 
@@ -316,16 +382,21 @@ function initChat() {
                 role: "assistant",
                 text: response.response,
                 runId: response.run_id,
+                mode: response.mode || state.executionMode,
                 latency: response.latency_ms,
                 history: response.history,
-                planSteps: response.plan_steps,
+                plan: response.plan,
+                completedAgents: response.completed_agents,
+                handoffs: response.handoffs,
+                traces: response.traces,
                 hitlPending: response.hitl_pending,
                 hitlRequest: response.hitl_request,
                 timestamp: new Date().toLocaleTimeString()
             });
 
-            // Update stats if HITL or run triggered
+            // Update stats & MAS run list
             refreshOverviewStats();
+            loadMasRuns();
 
         } catch (err) {
             document.getElementById(loadingId)?.remove();
@@ -364,7 +435,7 @@ function initChat() {
     });
 }
 
-function appendMessage({ role, text, runId, latency, history, planSteps, hitlPending, hitlRequest, timestamp, isError }) {
+function appendMessage({ role, text, runId, mode, latency, history, plan, completedAgents, handoffs, traces, hitlPending, hitlRequest, timestamp, isError }) {
     const container = document.getElementById("messages-container");
     const msg = document.createElement("div");
     msg.className = `message-item ${role}`;
@@ -372,12 +443,63 @@ function appendMessage({ role, text, runId, latency, history, planSteps, hitlPen
     const formattedText = formatMarkdown(text);
     let traceHtml = "";
 
-    // If State Graph events exist
+    // Multi-Agent Coordinated Badges
+    if (completedAgents && completedAgents.length > 0) {
+        traceHtml += `
+            <div style="margin-top: 10px; padding: 8px 12px; background: rgba(16, 185, 129, 0.08); border-left: 3px solid var(--accent-emerald); border-radius: 4px;">
+                <div style="font-size: 11px; font-weight: 700; color: var(--accent-emerald); margin-bottom: 5px;">
+                    <i class="fa-solid fa-diagram-project"></i> COORDINATED MULTI-AGENT WORKFLOW (${completedAgents.length} AGENTS)
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                    ${completedAgents.map(ag => `<span class="tag" style="background: rgba(2, 132, 199, 0.2); color: #38bdf8;">✓ ${ag}</span>`).join("")}
+                </div>
+            </div>
+        `;
+    }
+
+    // Multi-Agent DAG Plan & Step Traces
+    if (plan && plan.length > 0) {
+        traceHtml += `
+            <div class="trace-accordion" style="margin-top: 8px;">
+                <details open>
+                    <summary class="trace-summary"><i class="fa-solid fa-diagram-project"></i> Multi-Agent DAG Plan (${plan.length} Steps)</summary>
+                    <div class="trace-content">
+                        ${plan.map(st => `
+                            <div class="trace-event" style="margin-bottom: 4px;">
+                                <span class="tag" style="background: rgba(16, 185, 129, 0.2); color: #34d399;">${st.step_id}</span>
+                                <span><strong>${st.agent_name}</strong>: ${st.task_description} &bull; <strong style="color: ${st.status === 'COMPLETED' ? 'var(--accent-emerald)' : 'var(--accent-amber)'};">${st.status}</strong></span>
+                            </div>
+                        `).join("")}
+                    </div>
+                </details>
+            </div>
+        `;
+    }
+
+    // Inter-Agent Handoffs
+    if (handoffs && handoffs.length > 0) {
+        traceHtml += `
+            <div class="trace-accordion" style="margin-top: 6px;">
+                <details>
+                    <summary class="trace-summary"><i class="fa-solid fa-arrow-right-arrow-left"></i> Inter-Agent Handoffs (${handoffs.length} Events)</summary>
+                    <div class="trace-content">
+                        ${handoffs.map(h => `
+                            <div class="trace-event" style="font-size: 11.5px;">
+                                <strong>${h.from_agent}</strong> &rarr; <strong>${h.to_agent}</strong>: <em>${h.summary}</em> [${h.payload_type}]
+                            </div>
+                        `).join("")}
+                    </div>
+                </details>
+            </div>
+        `;
+    }
+
+    // Single-Agent State Graph events (if present)
     if (history && history.length > 0) {
         traceHtml += `
-            <div class="trace-accordion">
+            <div class="trace-accordion" style="margin-top: 6px;">
                 <details>
-                    <summary class="trace-summary"><i class="fa-solid fa-code-branch"></i> Execution Trace (${history.length} State Transitions)</summary>
+                    <summary class="trace-summary"><i class="fa-solid fa-code-branch"></i> State Graph Transitions (${history.length} Events)</summary>
                     <div class="trace-content">
                         ${history.map(ev => `
                             <div class="trace-event">
@@ -391,26 +513,7 @@ function appendMessage({ role, text, runId, latency, history, planSteps, hitlPen
         `;
     }
 
-    // If Planning DAG steps exist
-    if (planSteps && planSteps.length > 0) {
-        traceHtml += `
-            <div class="trace-accordion">
-                <details open>
-                    <summary class="trace-summary"><i class="fa-solid fa-diagram-project"></i> DAG Sub-Task Execution (${planSteps.length} Tasks)</summary>
-                    <div class="trace-content">
-                        ${planSteps.map(st => `
-                            <div class="trace-event">
-                                <span class="tag">${st.step_id}</span>
-                                <span>${st.task} &bull; <em>[${st.algorithm}]</em> &bull; <strong style="color: var(--accent-emerald);">${st.status}</strong></span>
-                            </div>
-                        `).join("")}
-                    </div>
-                </details>
-            </div>
-        `;
-    }
-
-    // If HITL is pending on this message
+    // If HITL is pending
     if (hitlPending && hitlRequest) {
         traceHtml += `
             <div style="margin-top: 10px; padding: 12px; background: rgba(245, 158, 11, 0.1); border: 1px solid var(--accent-amber); border-radius: var(--radius-md);">
@@ -418,11 +521,11 @@ function appendMessage({ role, text, runId, latency, history, planSteps, hitlPen
                     <i class="fa-solid fa-triangle-exclamation"></i> Action Required: Human-in-the-Loop Approval
                 </div>
                 <div style="font-size: 12px; color: var(--text-primary); margin-bottom: 8px;">
-                    ${hitlRequest.reason}
+                    ${hitlRequest.reason || hitlRequest.prompt}
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <button class="btn-sm btn-approve" onclick="handleDirectHitl('${hitlRequest.request_id}', 'APPROVE')"><i class="fa-solid fa-check"></i> Approve Claim</button>
-                    <button class="btn-sm btn-reject" onclick="handleDirectHitl('${hitlRequest.request_id}', 'REJECT')"><i class="fa-solid fa-xmark"></i> Reject Claim</button>
+                    <button class="btn-sm btn-approve" onclick="handleDirectHitl('${hitlRequest.request_id}', 'APPROVE')"><i class="fa-solid fa-check"></i> Approve Request</button>
+                    <button class="btn-sm btn-reject" onclick="handleDirectHitl('${hitlRequest.request_id}', 'REJECT')"><i class="fa-solid fa-xmark"></i> Reject Request</button>
                 </div>
             </div>
         `;
@@ -439,6 +542,7 @@ function appendMessage({ role, text, runId, latency, history, planSteps, hitlPen
                 <span>${timestamp}</span>
                 ${runId ? `<span>&bull; Run: ${runId}</span>` : ""}
                 ${latency ? `<span>&bull; ${latency}ms</span>` : ""}
+                ${mode ? `<span class="tag" style="font-size: 9px; padding: 2px 6px;">${mode.toUpperCase()}</span>` : ""}
             </div>
         </div>
     `;
@@ -481,6 +585,7 @@ async function refreshAllData() {
     await loadAdminRagDocs();
     await loadAdminHitlRequests();
     await loadAdminTickets();
+    await loadMasRuns();
 }
 
 async function loadAdminDataForView(viewId) {
@@ -489,6 +594,7 @@ async function loadAdminDataForView(viewId) {
     if (viewId === "admin-rag-view") loadAdminRagDocs();
     if (viewId === "admin-hitl-view") loadAdminHitlRequests();
     if (viewId === "admin-tickets-view") loadAdminTickets();
+    if (viewId === "mas-runs-view") loadMasRuns();
 }
 
 async function refreshOverviewStats() {
@@ -674,6 +780,98 @@ async function loadAdminTickets() {
         tbody.innerHTML = `<tr><td colspan="7" style="color: var(--accent-rose);">Error loading tickets: ${e.message}</td></tr>`;
     }
 }
+
+// 5. Multi-Agent System (MAS) Runs & Execution Trace
+async function loadMasRuns() {
+    const tbody = document.getElementById("mas-runs-tbody");
+    if (!tbody) return;
+    try {
+        const runs = await HarborstoneApi.getMasRuns();
+        state.masRuns = runs;
+        
+        const total = runs.length;
+        const completed = runs.filter(r => r.status === "COMPLETED").length;
+        const paused = runs.filter(r => r.status === "PAUSED_FOR_HITL").length;
+        const totalHandoffs = runs.reduce((acc, r) => acc + (r.handoffs ? r.handoffs.length : 2), 0);
+
+        document.getElementById("mas-total-runs-stat").textContent = total;
+        document.getElementById("mas-completed-runs-stat").textContent = completed;
+        document.getElementById("mas-paused-runs-stat").textContent = paused;
+        document.getElementById("mas-handoffs-stat").textContent = totalHandoffs;
+        document.getElementById("mas-runs-count").textContent = total;
+
+        tbody.innerHTML = runs.map(r => `
+            <tr>
+                <td><strong style="color: var(--accent-emerald); font-family: monospace;">${r.run_id}</strong></td>
+                <td style="max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${r.user_request}</td>
+                <td>
+                    <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                        ${(r.completed_agents || []).map(a => `<span class="tag" style="font-size: 10px;">${a}</span>`).join("")}
+                    </div>
+                </td>
+                <td><span class="badge-status ${r.status.toLowerCase()}">${r.status}</span></td>
+                <td><span class="tag" style="background: rgba(2, 132, 199, 0.15); color: var(--primary-blue);">${r.handoffs ? r.handoffs.length : 2} Handoffs</span></td>
+                <td>
+                    <button class="btn-sm btn-secondary" onclick="openMasRunDetailsModal('${r.run_id}')">
+                        <i class="fa-solid fa-network-wired"></i> Inspect DAG
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+    } catch (e) {
+        tbody.innerHTML = `<tr><td colspan="6" style="color: var(--accent-rose);">Error loading MAS runs: ${e.message}</td></tr>`;
+    }
+}
+
+window.openMasRunDetailsModal = async function(runId) {
+    const modal = document.getElementById("modal-mas-run-details");
+    const body = document.getElementById("mas-modal-body");
+    body.innerHTML = `<div style="text-align: center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading execution DAG...</div>`;
+    modal.classList.add("active");
+
+    try {
+        const run = await HarborstoneApi.getMasRun(runId);
+        body.innerHTML = `
+            <div style="margin-bottom: 14px; padding: 12px; background: var(--card-hover-bg); border-radius: var(--radius-md);">
+                <div style="font-size: 11px; color: var(--text-muted); text-transform: uppercase;">User Goal</div>
+                <div style="font-size: 14px; font-weight: 600; margin-top: 2px;">${run.user_request}</div>
+                <div style="margin-top: 8px; display: flex; gap: 8px; font-size: 11px;">
+                    <span class="badge-status ${run.status.toLowerCase()}">${run.status}</span>
+                    <span class="tag">Run ID: ${run.run_id}</span>
+                </div>
+            </div>
+
+            <h4 style="font-size: 13px; margin: 12px 0 8px; color: var(--primary-blue);"><i class="fa-solid fa-diagram-project"></i> Execution Plan DAG (${(run.plan || []).length} Steps)</h4>
+            <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px;">
+                ${(run.plan || []).map((step, idx) => `
+                    <div style="padding: 10px; background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-color); border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <span class="tag" style="background: rgba(16, 185, 129, 0.15); color: #34d399;">${step.step_id}</span>
+                            <strong style="margin-left: 6px;">${step.agent_name || step.agent_id}</strong>
+                            <div style="font-size: 12px; color: var(--text-secondary); margin-top: 2px;">${step.task_description}</div>
+                        </div>
+                        <span class="badge-status ${step.status.toLowerCase()}">${step.status}</span>
+                    </div>
+                `).join("")}
+            </div>
+
+            <h4 style="font-size: 13px; margin: 12px 0 8px; color: var(--accent-emerald);"><i class="fa-solid fa-arrow-right-arrow-left"></i> Inter-Agent Handoffs (${(run.handoffs || []).length} Events)</h4>
+            <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 16px;">
+                ${(run.handoffs || []).map(h => `
+                    <div style="padding: 8px 10px; background: rgba(2, 132, 199, 0.08); border-left: 3px solid var(--primary-blue); border-radius: 4px; font-size: 12px;">
+                        <strong>${h.from_agent}</strong> &rarr; <strong>${h.to_agent}</strong> &bull; <span class="tag">${h.payload_type}</span>
+                        <div style="color: var(--text-secondary); margin-top: 2px;">${h.summary}</div>
+                    </div>
+                `).join("")}
+            </div>
+
+            <h4 style="font-size: 13px; margin: 12px 0 8px; color: var(--text-primary);"><i class="fa-solid fa-file-lines"></i> Final Synthesis</h4>
+            <div style="padding: 12px; background: var(--dark-navy); border: 1px solid var(--border-color); border-radius: var(--radius-sm); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap;">${run.final_answer || "Execution completed."}</div>
+        `;
+    } catch (e) {
+        body.innerHTML = `<div style="color: var(--accent-rose); padding: 15px;">Failed to load run details: ${e.message}</div>`;
+    }
+};
 
 window.openResolveTicketModal = function(ticketId, runId) {
     document.getElementById("resolve-target-ticket-id").value = ticketId;

@@ -46,9 +46,14 @@
                 <span class="badge" id="hitl-pending-count">2</span>
             </div>
             <div class="nav-item" data-view="admin-tickets-view">
-                <i class="fa-solid fa-ticket icon"></i>
+                <i class="fa-solid fa-triangle-exclamation"></i>
                 <span>Failure Tickets & Resume</span>
                 <span class="badge" id="tickets-open-count">2</span>
+            </div>
+            <div class="nav-item" data-view="mas-runs-view">
+                <i class="fa-solid fa-diagram-project"></i>
+                <span>Multi-Agent Runs</span>
+                <span class="badge" id="mas-runs-count" style="background: var(--accent-emerald);">MAS</span>
             </div>
         </nav>
 
@@ -94,74 +99,124 @@
                     <!-- Left: Agent Selection & Configuration Engine -->
                     <div class="agent-control-panel">
                         <div class="panel-header">
-                            <h3><i class="fa-solid fa-sliders"></i> Agent Configuration</h3>
-                            <p>Select the backend execution engine and technique</p>
+                            <h3><i class="fa-solid fa-network-wired" style="color: var(--accent-emerald);"></i> System Orchestration</h3>
+                            <p>Select orchestration mode & specialized agents</p>
                         </div>
 
-                        <!-- 1. Agent Type Selector -->
+                        <!-- 0. Execution Mode Toggle -->
                         <div class="control-group">
-                            <label class="control-label">Execution Subsystem</label>
-                            <select class="select-box" id="select-agent-type">
-                                <option value="state_graph">State Graph Workflows (G1, G2, G3)</option>
-                                <option value="planning">Autonomous Planning Agent (DAG & ToT)</option>
-                                <option value="rag">Policy Knowledge RAG & Verification</option>
-                                <option value="memory">Multi-Layer Agent Memory System</option>
-                            </select>
-                        </div>
-
-                        <!-- 2. State Graph Agent Selector -->
-                        <div class="control-group" id="group-state-graph">
-                            <label class="control-label">State Graph Workflow</label>
-                            <select class="select-box" id="select-state-graph">
-                                <option value="AUTO_INSURANCE_CLAIM">Graph 1: Auto Claim (Constrained ReAct + RAG)</option>
-                                <option value="POLICY_CANCELLATION">Graph 2: Policy Cancellation (ToT + RAG)</option>
-                                <option value="HIGH_VALUE_VEHICLE_ADDITION">Graph 3: Vehicle Addition (Decomp + ReAct)</option>
-                            </select>
-                        </div>
-
-                        <!-- 3. Planning Algorithm Selector -->
-                        <div class="control-group" id="group-planning" style="display: none;">
-                            <label class="control-label">Planning / Decomposition Method</label>
-                            <select class="select-box" id="select-planning-method">
-                                <option value="dynamic">Dynamic Decomposition DAG (Adaptive Rerouting)</option>
-                                <option value="decomposition_first">Static Decomposition-First DAG</option>
-                                <option value="PS">Plan-and-Solve (PS) — Linear Actuarial</option>
-                                <option value="ToT">Tree of Thoughts (ToT) — Tradeoff Search</option>
-                                <option value="LATS">Grounded LATS — MCTS with Grounded Underwriting</option>
-                                <option value="SELF_REFINE">Self-Refine Rubric Critique</option>
-                                <option value="REFLEXION">Reflexion Multi-Trial Memory</option>
-                            </select>
-                        </div>
-
-                        <!-- 4. RAG Mode Selector -->
-                        <div class="control-group" id="group-rag" style="display: none;">
-                            <label class="control-label">RAG Retrieval Architecture</label>
-                            <select class="select-box" id="select-rag-mode">
-                                <option value="hybrid">Hybrid RAG (Dense + BM25 + Reciprocal Rank Fusion)</option>
-                                <option value="naive">Naive RAG (Vector Search Baseline)</option>
-                                <option value="agentic">Agentic RAG (Multi-Hop Query Loop)</option>
-                                <option value="self_rag">Self-RAG Groundedness & Relevance Check</option>
-                            </select>
-                        </div>
-
-                        <!-- Live Agent Preview Card -->
-                        <div class="agent-preview-card">
-                            <div class="preview-title" id="preview-agent-title">
-                                <i class="fa-solid fa-shield-halved" style="color: var(--primary-blue);"></i>
-                                Auto Claim Investigation
-                            </div>
-                            <div class="preview-desc" id="preview-agent-desc">
-                                ReAct evidence checklist, policy coverage verification, and deductible assessment.
-                            </div>
-                            <div class="tag-list" id="preview-agent-tags">
-                                <span class="tag">Constrained ReAct</span>
-                                <span class="tag">Policy RAG</span>
-                                <span class="tag">Checkpointing</span>
+                            <label class="control-label">Orchestration Mode</label>
+                            <div class="mode-toggle" style="margin-bottom: 0.5rem;">
+                                <button class="mode-btn active" id="btn-exec-multi" style="font-weight: 600;">
+                                    <i class="fa-solid fa-diagram-project"></i> Multi-Agent (MAS)
+                                </button>
+                                <button class="mode-btn" id="btn-exec-single">
+                                    <i class="fa-solid fa-robot"></i> Single Agent
+                                </button>
                             </div>
                         </div>
 
-                        <!-- Example Presets for User Ease -->
-                        <div class="control-group">
+                        <!-- Multi-Agent System View Info -->
+                        <div id="panel-multi-agent-info" style="display: block;">
+                            <div class="agent-preview-card" style="border-left-color: var(--accent-emerald);">
+                                <div class="preview-title" style="color: var(--accent-emerald);">
+                                    <i class="fa-solid fa-arrows-split-up-and-left"></i> Multi-Agent Coordinator
+                                </div>
+                                <div class="preview-desc">
+                                    Dynamic DAG coordinator orchestrating Planner, RAG Knowledge, Memory facts, Domain workflows, and FastMCP tools with structured handoffs.
+                                </div>
+                                <div class="tag-list">
+                                    <span class="tag" style="background: rgba(16, 185, 129, 0.15); color: #34d399;">Dynamic DAG</span>
+                                    <span class="tag">Inter-Agent Handoff</span>
+                                    <span class="tag">Knowledge Grounding</span>
+                                    <span class="tag">Result Synthesis</span>
+                                </div>
+                            </div>
+
+                            <!-- 3 Deterministic MAS Demo Scenarios -->
+                            <div class="control-group" style="margin-top: 1rem;">
+                                <label class="control-label">Deterministic MAS Demos</label>
+                                <div style="display: flex; flex-direction: column; gap: 0.4rem;">
+                                    <button class="btn-secondary" id="btn-demo-1" style="font-size: 0.78rem; text-align: left; padding: 0.5rem 0.75rem;">
+                                        <strong>Demo 1 (Simple):</strong> Claim Investigation ($7.5k)
+                                    </button>
+                                    <button class="btn-secondary" id="btn-demo-2" style="font-size: 0.78rem; text-align: left; padding: 0.5rem 0.75rem;">
+                                        <strong>Demo 2 (Knowledge + Domain):</strong> Policy Cancellation + ToT
+                                    </button>
+                                    <button class="btn-secondary" id="btn-demo-3" style="font-size: 0.78rem; text-align: left; padding: 0.5rem 0.75rem;">
+                                        <strong>Demo 3 (Complex):</strong> Luxury Yacht ($450k) + Grounded LATS
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Single-Agent Configuration Controls -->
+                        <div id="panel-single-agent-controls" style="display: none;">
+                            <!-- 1. Agent Type Selector -->
+                            <div class="control-group">
+                                <label class="control-label">Execution Subsystem</label>
+                                <select class="select-box" id="select-agent-type">
+                                    <option value="state_graph">State Graph Workflows (G1, G2, G3)</option>
+                                    <option value="planning">Autonomous Planning Agent (DAG & ToT)</option>
+                                    <option value="rag">Policy Knowledge RAG & Verification</option>
+                                    <option value="memory">Multi-Layer Agent Memory System</option>
+                                </select>
+                            </div>
+
+                            <!-- 2. State Graph Agent Selector -->
+                            <div class="control-group" id="group-state-graph">
+                                <label class="control-label">State Graph Workflow</label>
+                                <select class="select-box" id="select-state-graph">
+                                    <option value="AUTO_INSURANCE_CLAIM">Graph 1: Auto Claim (Constrained ReAct + RAG)</option>
+                                    <option value="POLICY_CANCELLATION">Graph 2: Policy Cancellation (ToT + RAG)</option>
+                                    <option value="HIGH_VALUE_VEHICLE_ADDITION">Graph 3: Vehicle Addition (Decomp + ReAct)</option>
+                                </select>
+                            </div>
+
+                            <!-- 3. Planning Algorithm Selector -->
+                            <div class="control-group" id="group-planning" style="display: none;">
+                                <label class="control-label">Planning / Decomposition Method</label>
+                                <select class="select-box" id="select-planning-method">
+                                    <option value="dynamic">Dynamic Decomposition DAG (Adaptive Rerouting)</option>
+                                    <option value="decomposition_first">Static Decomposition-First DAG</option>
+                                    <option value="PS">Plan-and-Solve (PS) — Linear Actuarial</option>
+                                    <option value="ToT">Tree of Thoughts (ToT) — Tradeoff Search</option>
+                                    <option value="LATS">Grounded LATS — MCTS with Grounded Underwriting</option>
+                                    <option value="SELF_REFINE">Self-Refine Rubric Critique</option>
+                                    <option value="REFLEXION">Reflexion Multi-Trial Memory</option>
+                                </select>
+                            </div>
+
+                            <!-- 4. RAG Mode Selector -->
+                            <div class="control-group" id="group-rag" style="display: none;">
+                                <label class="control-label">RAG Retrieval Architecture</label>
+                                <select class="select-box" id="select-rag-mode">
+                                    <option value="hybrid">Hybrid RAG (Dense + BM25 + Reciprocal Rank Fusion)</option>
+                                    <option value="naive">Naive RAG (Vector Search Baseline)</option>
+                                    <option value="agentic">Agentic RAG (Multi-Hop Query Loop)</option>
+                                    <option value="self_rag">Self-RAG Groundedness & Relevance Check</option>
+                                </select>
+                            </div>
+
+                            <!-- Live Agent Preview Card -->
+                            <div class="agent-preview-card">
+                                <div class="preview-title" id="preview-agent-title">
+                                    <i class="fa-solid fa-shield-halved" style="color: var(--primary-blue);"></i>
+                                    Auto Claim Investigation
+                                </div>
+                                <div class="preview-desc" id="preview-agent-desc">
+                                    ReAct evidence checklist, policy coverage verification, and deductible assessment.
+                                </div>
+                                <div class="tag-list" id="preview-agent-tags">
+                                    <span class="tag">Constrained ReAct</span>
+                                    <span class="tag">Policy RAG</span>
+                                    <span class="tag">Checkpointing</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Quick Marine Scenario Presets -->
+                        <div class="control-group" style="margin-top: 1rem;">
                             <label class="control-label">Quick Marine Scenarios</label>
                             <select class="select-box" id="select-preset-query">
                                 <option value="">-- Choose sample query --</option>
@@ -424,6 +479,49 @@
                 </div>
             </section>
 
+            <!-- 6. MULTI-AGENT RUNS DIAGNOSTICS VIEW -->
+            <section class="view-panel" id="mas-runs-view">
+                <div class="stats-row">
+                    <div class="stat-card">
+                        <div class="stat-value" id="mas-total-runs-stat">1</div>
+                        <div class="stat-label">Total MAS Runs</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: var(--accent-emerald);" id="mas-completed-runs-stat">1</div>
+                        <div class="stat-label">Completed Workflows</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: var(--accent-amber);" id="mas-paused-runs-stat">0</div>
+                        <div class="stat-label">HITL Paused Runs</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-value" style="color: var(--primary-blue);" id="mas-handoffs-stat">4</div>
+                        <div class="stat-label">Inter-Agent Handoffs</div>
+                    </div>
+                </div>
+
+                <div class="card">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-diagram-project"></i> Multi-Agent System (MAS) Execution History</h3>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Run ID</th>
+                                <th>Goal / Request</th>
+                                <th>Participating Agents</th>
+                                <th>Status</th>
+                                <th>Handoffs</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mas-runs-tbody">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
         </div>
     </main>
 
@@ -502,6 +600,22 @@
                 <button class="btn-primary" id="btn-confirm-resolve-ticket">
                     <i class="fa-solid fa-play"></i> Resolve & Resume Run
                 </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- View MAS Run Details & DAG Modal -->
+    <div class="modal-overlay" id="modal-mas-run-details">
+        <div class="modal-box" style="max-width: 750px;">
+            <div class="modal-header">
+                <h3 id="mas-modal-title"><i class="fa-solid fa-diagram-project" style="color: var(--accent-emerald);"></i> Multi-Agent Execution Details</h3>
+                <button class="btn-secondary btn-close-modal" data-modal="modal-mas-run-details">&times;</button>
+            </div>
+            <div class="modal-body" id="mas-modal-body" style="max-height: 65vh; overflow-y: auto;">
+                <!-- Populated dynamically via JS -->
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary btn-close-modal" data-modal="modal-mas-run-details">Close</button>
             </div>
         </div>
     </div>
