@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Harborstone Insurance — Agentic Platform & Admin</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar">
+        <div class="brand">
+            <div class="brand-icon">⚓</div>
+            <div class="brand-text">
+                <h1>Harborstone</h1>
+                <span class="brand-badge">Agentic Marine AI</span>
+            </div>
+        </div>
+
+        <nav class="nav-section">
+            <div class="nav-label">User Platform</div>
+            <div class="nav-item active" data-view="user-chat-view">
+                <i class="fa-solid fa-comments icon"></i>
+                <span>Agent Chat</span>
+                <span class="badge" id="sidebar-agent-badge">G1 ReAct</span>
+            </div>
+
+            <div class="nav-label">Admin Dashboard</div>
+            <div class="nav-item" data-view="admin-overview-view">
+                <i class="fa-solid fa-chart-line icon"></i>
+                <span>Overview & Health</span>
+            </div>
+            <div class="nav-item" data-view="admin-agents-view">
+                <i class="fa-solid fa-robot icon"></i>
+                <span>Agents & MCP Tools</span>
+            </div>
+            <div class="nav-item" data-view="admin-rag-view">
+                <i class="fa-solid fa-book-open icon"></i>
+                <span>RAG Knowledge Base</span>
+            </div>
+            <div class="nav-item" data-view="admin-hitl-view">
+                <i class="fa-solid fa-user-shield icon"></i>
+                <span>HITL Approvals</span>
+                <span class="badge" id="hitl-pending-count">2</span>
+            </div>
+            <div class="nav-item" data-view="admin-tickets-view">
+                <i class="fa-solid fa-ticket icon"></i>
+                <span>Failure Tickets & Resume</span>
+                <span class="badge" id="tickets-open-count">2</span>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="api-mode-card">
+                <div class="api-mode-header">
+                    <span>API Transport</span>
+                    <strong id="current-mode-label" style="color: var(--accent-emerald);">REAL API</strong>
+                </div>
+                <div class="mode-toggle">
+                    <button class="mode-btn active" id="btn-mode-real">REAL</button>
+                    <button class="mode-btn" id="btn-mode-mock">MOCK</button>
+                </div>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="main-wrapper">
+        <!-- Top Bar -->
+        <header class="top-bar">
+            <div class="page-title">
+                <h2 id="current-view-title">User Chat Platform</h2>
+                <p id="current-view-subtitle">Execute State Graphs, Planning Algorithms, and Knowledge Retrieval</p>
+            </div>
+            <div class="top-actions">
+                <div class="status-pill">
+                    <span class="status-dot"></span>
+                    <span id="system-status-text">Backend Connected</span>
+                </div>
+                <button class="btn-secondary" id="btn-refresh-all" title="Refresh data">
+                    <i class="fa-solid fa-rotate"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Dynamic Content Views -->
+        <div class="content-container">
+
+            <!-- 1. USER CHAT VIEW -->
+            <section class="view-panel active" id="user-chat-view">
+                <div class="chat-layout">
+                    <!-- Left: Agent Selection & Configuration Engine -->
+                    <div class="agent-control-panel">
+                        <div class="panel-header">
+                            <h3><i class="fa-solid fa-sliders"></i> Agent Configuration</h3>
+                            <p>Select the backend execution engine and technique</p>
+                        </div>
+
+                        <!-- 1. Agent Type Selector -->
+                        <div class="control-group">
+                            <label class="control-label">Execution Subsystem</label>
+                            <select class="select-box" id="select-agent-type">
+                                <option value="state_graph">State Graph Workflows (G1, G2, G3)</option>
+                                <option value="planning">Autonomous Planning Agent (DAG & ToT)</option>
+                                <option value="rag">Policy Knowledge RAG & Verification</option>
+                                <option value="memory">Multi-Layer Agent Memory System</option>
+                            </select>
+                        </div>
+
+                        <!-- 2. State Graph Agent Selector -->
+                        <div class="control-group" id="group-state-graph">
+                            <label class="control-label">State Graph Workflow</label>
+                            <select class="select-box" id="select-state-graph">
+                                <option value="AUTO_INSURANCE_CLAIM">Graph 1: Auto Claim (Constrained ReAct + RAG)</option>
+                                <option value="POLICY_CANCELLATION">Graph 2: Policy Cancellation (ToT + RAG)</option>
+                                <option value="HIGH_VALUE_VEHICLE_ADDITION">Graph 3: Vehicle Addition (Decomp + ReAct)</option>
+                            </select>
+                        </div>
+
+                        <!-- 3. Planning Algorithm Selector -->
+                        <div class="control-group" id="group-planning" style="display: none;">
+                            <label class="control-label">Planning / Decomposition Method</label>
+                            <select class="select-box" id="select-planning-method">
+                                <option value="dynamic">Dynamic Decomposition DAG (Adaptive Rerouting)</option>
+                                <option value="decomposition_first">Static Decomposition-First DAG</option>
+                                <option value="PS">Plan-and-Solve (PS) — Linear Actuarial</option>
+                                <option value="ToT">Tree of Thoughts (ToT) — Tradeoff Search</option>
+                                <option value="LATS">Grounded LATS — MCTS with Grounded Underwriting</option>
+                                <option value="SELF_REFINE">Self-Refine Rubric Critique</option>
+                                <option value="REFLEXION">Reflexion Multi-Trial Memory</option>
+                            </select>
+                        </div>
+
+                        <!-- 4. RAG Mode Selector -->
+                        <div class="control-group" id="group-rag" style="display: none;">
+                            <label class="control-label">RAG Retrieval Architecture</label>
+                            <select class="select-box" id="select-rag-mode">
+                                <option value="hybrid">Hybrid RAG (Dense + BM25 + Reciprocal Rank Fusion)</option>
+                                <option value="naive">Naive RAG (Vector Search Baseline)</option>
+                                <option value="agentic">Agentic RAG (Multi-Hop Query Loop)</option>
+                                <option value="self_rag">Self-RAG Groundedness & Relevance Check</option>
+                            </select>
+                        </div>
+
+                        <!-- Live Agent Preview Card -->
+                        <div class="agent-preview-card">
+                            <div class="preview-title" id="preview-agent-title">
+                                <i class="fa-solid fa-shield-halved" style="color: var(--primary-blue);"></i>
+                                Auto Claim Investigation
+                            </div>
+                            <div class="preview-desc" id="preview-agent-desc">
+                                ReAct evidence checklist, policy coverage verification, and deductible assessment.
+                            </div>
+                            <div class="tag-list" id="preview-agent-tags">
+                                <span class="tag">Constrained ReAct</span>
+                                <span class="tag">Policy RAG</span>
+                                <span class="tag">Checkpointing</span>
+                            </div>
+                        </div>
+
+                        <!-- Example Presets for User Ease -->
+                        <div class="control-group">
+                            <label class="control-label">Quick Marine Scenarios</label>
+                            <select class="select-box" id="select-preset-query">
+                                <option value="">-- Choose sample query --</option>
+                                <option value="claim_normal">Claim: $7,500 Hull damage repair claim (Standard Settlement)</option>
+                                <option value="claim_hitl">Claim: $14,500 High-value storm damage (Triggers HITL)</option>
+                                <option value="cancel_tot">Cancellation: Request policy cancellation and pro-rata refund</option>
+                                <option value="vehicle_yacht">Endorsement: Add 2018 42ft Sea Ray Yacht ($450,000)</option>
+                                <option value="planning_goal">Planning: Add a 2019 luxury vessel, update premium, and generate notice</option>
+                                <option value="rag_terms">RAG: What are the marine hull policy conditions for engine failure?</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Right: Conversation Stream & Trace -->
+                    <div class="chat-box">
+                        <div class="chat-header">
+                            <div class="active-agent-info">
+                                <div class="agent-avatar"><i class="fa-solid fa-anchor"></i></div>
+                                <div class="agent-details">
+                                    <div class="name" id="chat-header-agent-name">Auto Claim Investigation Agent</div>
+                                    <div class="subtext"><i class="fa-solid fa-circle-check"></i> Ready for execution</div>
+                                </div>
+                            </div>
+                            <div class="chat-actions">
+                                <button class="btn-secondary" id="btn-clear-chat" title="Clear conversation">
+                                    <i class="fa-solid fa-trash-can"></i> Clear
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="messages-list" id="messages-container">
+                            <div class="message-item assistant">
+                                <div class="message-avatar">⚓</div>
+                                <div class="message-body">
+                                    <div class="message-bubble">
+                                        Welcome to <strong>Harborstone Marine Insurance AI</strong>.
+                                        <br><br>
+                                        I am ready to process claims, evaluate policy cancellations, endorse new vessels, or solve complex multi-step planning tasks.
+                                        Use the control panel on the left to switch agents or select a quick scenario.
+                                    </div>
+                                    <div class="message-meta"><span>System Initialized</span></div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="chat-input-bar">
+                            <input type="text" class="chat-input" id="chat-input-field" placeholder="Type your marine insurance request or question...">
+                            <button class="btn-primary" id="btn-send-message">
+                                <span>Send</span>
+                                <i class="fa-solid fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. ADMIN OVERVIEW VIEW -->
+            <section class="view-panel" id="admin-overview-view">
+                <div class="admin-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon"><i class="fa-solid fa-robot"></i></div>
+                        <div class="stat-info">
+                            <div class="stat-value" id="stat-agents">6</div>
+                            <div class="stat-label">Active Agents</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon emerald"><i class="fa-solid fa-toolbox"></i></div>
+                        <div class="stat-info">
+                            <div class="stat-value" id="stat-mcp-tools">9</div>
+                            <div class="stat-label">Registered MCP Tools</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon amber"><i class="fa-solid fa-user-shield"></i></div>
+                        <div class="stat-info">
+                            <div class="stat-value" id="stat-pending-hitl">2</div>
+                            <div class="stat-label">Pending HITL Approvals</div>
+                        </div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon purple"><i class="fa-solid fa-ticket"></i></div>
+                        <div class="stat-info">
+                            <div class="stat-value" id="stat-open-tickets">2</div>
+                            <div class="stat-label">Open Failure Tickets</div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-table-wrapper">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-heart-pulse"></i> Subsystem Health & Diagnostics</h3>
+                        <button class="btn-secondary" id="btn-refresh-health"><i class="fa-solid fa-rotate"></i> Check Health</button>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Subsystem</th>
+                                <th>Integration Engine</th>
+                                <th>Status</th>
+                                <th>Capabilities</th>
+                            </tr>
+                        </thead>
+                        <tbody id="health-table-body">
+                            <tr>
+                                <td><strong>State Graph Workflows</strong></td>
+                                <td>G1 (Claim), G2 (Cancel), G3 (Vessel)</td>
+                                <td><span class="badge-status active">HEALTHY</span></td>
+                                <td>Constrained ReAct, ToT Search, Checkpointing</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Planning & Decomposition</strong></td>
+                                <td>DAG Planners, PS, ToT, Grounded LATS</td>
+                                <td><span class="badge-status active">HEALTHY</span></td>
+                                <td>Actuarial Math, Tradeoffs, Grounded Underwriting</td>
+                            </tr>
+                            <tr>
+                                <td><strong>RAG Knowledge Base</strong></td>
+                                <td>ChromaDB Persistent + BM25 + Self-RAG</td>
+                                <td><span class="badge-status active">HEALTHY</span></td>
+                                <td>Hybrid Search, Dense Embeddings, Groundedness Check</td>
+                            </tr>
+                            <tr>
+                                <td><strong>FastMCP Stdio Server</strong></td>
+                                <td>mcp_server/server.py</td>
+                                <td><span class="badge-status active">HEALTHY</span></td>
+                                <td>9 Insurance Tools, Underwriting Rules, Role Session</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Human-in-the-Loop (HITL)</strong></td>
+                                <td>HITLManager (state_graph/Hitl.py)</td>
+                                <td><span class="badge-status active">HEALTHY</span></td>
+                                <td>Threshold Elicitation, Pause & Resume</td>
+                            </tr>
+                            <tr>
+                                <td><strong>Failure Tickets & Checkpoints</strong></td>
+                                <td>TicketManager & CheckpointManager</td>
+                                <td><span class="badge-status active">HEALTHY</span></td>
+                                <td>Crash Recovery, Durable State, Resume from Checkpoint</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 3. ADMIN AGENTS & MCP TOOLS VIEW -->
+            <section class="view-panel" id="admin-agents-view">
+                <div class="card-table-wrapper">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-robot"></i> System Agents & Attached MCP Tools</h3>
+                    </div>
+                    <table class="data-table" id="agents-admin-table">
+                        <thead>
+                            <tr>
+                                <th>Agent Name</th>
+                                <th>Category</th>
+                                <th>Status</th>
+                                <th>Attached MCP Tools</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-agents-tbody">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="card-table-wrapper">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-toolbox"></i> MCP Tool Catalog (mcp_server/server.py)</h3>
+                    </div>
+                    <table class="data-table" id="mcp-tools-table">
+                        <thead>
+                            <tr>
+                                <th>Tool Name</th>
+                                <th>Category</th>
+                                <th>Description</th>
+                                <th>Parameters</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-mcp-tbody">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 4. ADMIN RAG DOCUMENTS VIEW -->
+            <section class="view-panel" id="admin-rag-view">
+                <div class="card-table-wrapper">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-book-open"></i> Underwriting Policy & Knowledge Documents</h3>
+                        <button class="btn-primary" id="btn-open-add-doc-modal">
+                            <i class="fa-solid fa-plus"></i> Add Document Chunk
+                        </button>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Document ID</th>
+                                <th>Category</th>
+                                <th>Type</th>
+                                <th>Content Preview</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-rag-tbody">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 5. ADMIN HITL MANAGEMENT VIEW -->
+            <section class="view-panel" id="admin-hitl-view">
+                <div class="card-table-wrapper">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-user-shield"></i> Human-in-the-Loop (HITL) Request Queue</h3>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Request ID</th>
+                                <th>Graph / Run</th>
+                                <th>Reason for Pause</th>
+                                <th>Status</th>
+                                <th>Created</th>
+                                <th>Decision Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-hitl-tbody">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 6. ADMIN FAILURE TICKETS & RESUME VIEW -->
+            <section class="view-panel" id="admin-tickets-view">
+                <div class="card-table-wrapper">
+                    <div class="card-header">
+                        <h3><i class="fa-solid fa-ticket"></i> Failure Tickets & Checkpoint-Based Recovery</h3>
+                    </div>
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>Ticket ID</th>
+                                <th>Run ID</th>
+                                <th>Failed Node</th>
+                                <th>Failure Type</th>
+                                <th>Error Reason</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="admin-tickets-tbody">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </div>
+    </main>
+
+    <!-- ====================================================================
+         Modals
+         ==================================================================== -->
+
+    <!-- Add RAG Document Modal -->
+    <div class="modal-overlay" id="modal-add-doc">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Add Document to RAG Store</h3>
+                <button class="btn-secondary btn-close-modal" data-modal="modal-add-doc">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="control-group">
+                    <label class="control-label">Document Title</label>
+                    <input type="text" class="input-box" id="doc-input-title" placeholder="e.g. Marine Yacht Deductibles Addendum">
+                </div>
+                <div class="control-group">
+                    <label class="control-label">Category</label>
+                    <input type="text" class="input-box" id="doc-input-category" placeholder="e.g. Underwriting Guidelines">
+                </div>
+                <div class="control-group">
+                    <label class="control-label">Policy Content / Text</label>
+                    <textarea class="input-box" id="doc-input-content" rows="5" placeholder="Enter policy clauses, terms, or underwriting conditions..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary btn-close-modal" data-modal="modal-add-doc">Cancel</button>
+                <button class="btn-primary" id="btn-save-doc">Index Document</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Attach MCP Tool Modal -->
+    <div class="modal-overlay" id="modal-attach-tool">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3 id="attach-tool-modal-title">Attach MCP Tool to Agent</h3>
+                <button class="btn-secondary btn-close-modal" data-modal="modal-attach-tool">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="attach-target-agent-id">
+                <div class="control-group">
+                    <label class="control-label">Select Registered MCP Tool</label>
+                    <select class="select-box" id="select-mcp-tool-to-attach">
+                        <!-- Populated dynamically -->
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary btn-close-modal" data-modal="modal-attach-tool">Cancel</button>
+                <button class="btn-primary" id="btn-confirm-attach-tool">Attach Tool</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Resolve Ticket Modal -->
+    <div class="modal-overlay" id="modal-resolve-ticket">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h3>Resolve Failure Ticket & Resume Run</h3>
+                <button class="btn-secondary btn-close-modal" data-modal="modal-resolve-ticket">&times;</button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="resolve-target-ticket-id">
+                <input type="hidden" id="resolve-target-run-id">
+                <div class="control-group">
+                    <label class="control-label">Resolution Note</label>
+                    <textarea class="input-box" id="ticket-resolution-note" rows="3" placeholder="Describe root cause and resolution action taken..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn-secondary btn-close-modal" data-modal="modal-resolve-ticket">Cancel</button>
+                <button class="btn-primary" id="btn-confirm-resolve-ticket">
+                    <i class="fa-solid fa-play"></i> Resolve & Resume Run
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notifications Container -->
+    <div class="toast-container" id="toast-container"></div>
+
+    <!-- Scripts -->
+    <script type="module" src="app.js"></script>
+</body>
+</html>
