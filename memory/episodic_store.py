@@ -77,6 +77,15 @@ class EpisodicStore:
 
         logger.info(f"New episode added: {episode['episode_id']}")
 
+    def add(self, memory: Dict[str, Any]) -> None:
+        """Convenience method for router to store single memory object."""
+        content = memory.get("content", str(memory))
+        self.add_episode(
+            session_id=memory.get("session_id", f"session_{uuid.uuid4().hex[:6]}"),
+            messages=[{"role": "user", "content": content}],
+            metadata=memory
+        )
+
     def get_unconsolidated_episodes(self) -> List[Dict[str, Any]]:
         """Retrieve episodes that have not yet been consolidated into semantic facts."""
         return [
