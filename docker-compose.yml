@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  harborstone-platform:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: harborstone-platform-service
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - API_MODE=real
+      - PYTHONUNBUFFERED=1
+    volumes:
+      - ./db/chroma:/app/db/chroma
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
