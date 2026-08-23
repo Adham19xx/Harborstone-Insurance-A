@@ -153,6 +153,28 @@ const RealApiAdapter = {
         });
         if (!res.ok) throw new Error(`Failed to resume run ${runId}: ${res.statusText}`);
         return await res.json();
+    },
+
+    async getMasRuns() {
+        const res = await fetch(`${BASE_URL}/api/mas/runs`);
+        if (!res.ok) throw new Error(`Failed to fetch Multi-Agent runs: ${res.statusText}`);
+        return await res.json();
+    },
+
+    async getMasRun(runId) {
+        const res = await fetch(`${BASE_URL}/api/mas/runs/${encodeURIComponent(runId)}`);
+        if (!res.ok) throw new Error(`Failed to fetch Multi-Agent run ${runId}: ${res.statusText}`);
+        return await res.json();
+    },
+
+    async resumeMasRun(runId, note) {
+        const res = await fetch(`${BASE_URL}/api/mas/runs/${encodeURIComponent(runId)}/resume`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ resolution_note: note })
+        });
+        if (!res.ok) throw new Error(`Failed to resume Multi-Agent run ${runId}: ${res.statusText}`);
+        return await res.json();
     }
 };
 
@@ -483,6 +505,54 @@ const MockApiAdapter = {
             message: `[Mock] Run '${runId}' successfully resumed from checkpoint without restarting from START.`,
             ticket_status: "RESOLVED"
         };
+    },
+
+    async getMasRuns() {
+        await new Promise(r => setTimeout(r, 80));
+        return [
+            {
+                run_id: "mas-run-mock-01",
+                user_request: "Endorse 2018 Sea Ray Yacht ($450,000) and calculate pro-rata premium",
+                mode: "multi",
+                status: "COMPLETED",
+                completed_agents: ["PLANNING_AGENT", "RAG_AGENT", "MEMORY_AGENT", "HIGH_VALUE_VEHICLE_ADDITION"],
+                final_answer: "Multi-Agent coordination completed successfully."
+            }
+        ];
+    },
+
+    async getMasRun(runId) {
+        await new Promise(r => setTimeout(r, 80));
+        return {
+            run_id: runId,
+            user_request: "Endorse 2018 Sea Ray Yacht ($450,000)",
+            mode: "multi",
+            status: "COMPLETED",
+            completed_agents: ["PLANNING_AGENT", "RAG_AGENT", "MEMORY_AGENT", "HIGH_VALUE_VEHICLE_ADDITION"],
+            final_answer: "Multi-Agent coordination completed successfully.",
+            plan: [
+                { step_id: "STEP_1_PLANNER", agent_id: "PLANNING_AGENT", agent_name: "Planning Agent", task_description: "Decompose goal", status: "COMPLETED" },
+                { step_id: "STEP_2_RAG", agent_id: "RAG_AGENT", agent_name: "RAG Agent", task_description: "Retrieve underwriting terms", status: "COMPLETED" },
+                { step_id: "STEP_3_MEMORY", agent_id: "MEMORY_AGENT", agent_name: "Memory Agent", task_description: "Load customer facts", status: "COMPLETED" },
+                { step_id: "STEP_4_DOMAIN", agent_id: "HIGH_VALUE_VEHICLE_ADDITION", agent_name: "Vehicle Addition Agent", task_description: "Execute endorsement", status: "COMPLETED" }
+            ],
+            handoffs: [
+                { from_agent: "PLANNING_AGENT", to_agent: "RAG_AGENT", payload_type: "POLICY_QUERY", summary: "Request policy rules" },
+                { from_agent: "RAG_AGENT", to_agent: "DOMAIN_AGENT", payload_type: "UNDERWRITING_TERMS", summary: "Transferred 3 clauses" }
+            ]
+        };
+    },
+
+    async resumeMasRun(runId, note) {
+        await new Promise(r => setTimeout(r, 150));
+        return {
+            success: true,
+            run_id: runId,
+            status: "COMPLETED",
+            completed_agents: ["PLANNING_AGENT", "RAG_AGENT", "MEMORY_AGENT", "AUTO_INSURANCE_CLAIM"],
+            final_answer: "Multi-Agent run resumed from checkpoint successfully.",
+            message: `[Mock] Multi-Agent run '${runId}' successfully resumed.`
+        };
     }
 };
 
@@ -509,5 +579,8 @@ export const HarborstoneApi = {
     getTickets: () => (CURRENT_API_MODE === "real" ? RealApiAdapter.getTickets() : MockApiAdapter.getTickets()),
     getTicket: (ticketId) => (CURRENT_API_MODE === "real" ? RealApiAdapter.getTicket(ticketId) : MockApiAdapter.getTicket(ticketId)),
     resolveTicket: (ticketId, note) => (CURRENT_API_MODE === "real" ? RealApiAdapter.resolveTicket(ticketId, note) : MockApiAdapter.resolveTicket(ticketId, note)),
-    resumeRun: (runId, note) => (CURRENT_API_MODE === "real" ? RealApiAdapter.resumeRun(runId, note) : MockApiAdapter.resumeRun(runId, note))
+    resumeRun: (runId, note) => (CURRENT_API_MODE === "real" ? RealApiAdapter.resumeRun(runId, note) : MockApiAdapter.resumeRun(runId, note)),
+    getMasRuns: () => (CURRENT_API_MODE === "real" ? RealApiAdapter.getMasRuns() : MockApiAdapter.getMasRuns()),
+    getMasRun: (runId) => (CURRENT_API_MODE === "real" ? RealApiAdapter.getMasRun(runId) : MockApiAdapter.getMasRun(runId)),
+    resumeMasRun: (runId, note) => (CURRENT_API_MODE === "real" ? RealApiAdapter.resumeMasRun(runId, note) : MockApiAdapter.resumeMasRun(runId, note))
 };

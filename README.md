@@ -118,44 +118,102 @@ The Grounded Environment (`planning/environment.py`) replaces superficial LLM se
 - **Ungrounded Critic**: Accepts an invalid proposal for an over-age ($750k, 31-year-old) vessel with missing survey as valid (`score = 1.0`).
 - **Grounded Engine**: Immediately flags 3 critical violations (Age > 20 years, Missing Independent Marine Surveyor Appraisal, Below-minimum Deductible), rejecting the plan with `score = 0.0`.
 
+## Multi-Agent System (MAS) Architecture
+
+Harborstone Marine Insurance incorporates a true **Multi-Agent System (MAS)** where multiple specialized agents dynamically collaborate on a single user request through structured state handoffs, dependency-aware DAG scheduling, and factual result synthesis.
+
+```mermaid
+flowchart TD
+    User([User / Policyholder]) --> Router[Multi-Agent Router / API Layer]
+    Router --> Orchestrator[MultiAgentOrchestrator]
+    
+    subgraph PlanningLayer [Planning & Strategy Layer]
+        Orchestrator --> Planner[Autonomous Planning Agent<br/>Dynamic DAG & Task Decomposition]
+    end
+
+    subgraph KnowledgeAndContext [Parallel Grounding Layer]
+        Planner -->|Structured Query| RAG[Policy Knowledge RAG Agent<br/>Dense + BM25 Hybrid + Self-RAG]
+        Planner -->|Customer ID| Memory[Memory Agent<br/>Consolidated Semantic Facts & Preferences]
+    end
+
+    subgraph DomainLayer [Domain Execution Layer]
+        RAG -->|Verified Clauses| DomainRouter{Domain Agent Dispatch}
+        Memory -->|Customer Context| DomainRouter
+        
+        DomainRouter -->|Claim Workflow| G1[Graph 1: Auto Claim<br/>Constrained ReAct + Photos]
+        DomainRouter -->|Cancellation| G2[Graph 2: Policy Cancellation<br/>Tree of Thoughts + Pro-Rata Refund]
+        DomainRouter -->|Endorsement| G3[Graph 3: High-Value Vessel<br/>Task Decomposition + Grounded Underwriting]
+    end
+
+    subgraph ToolLayer [Tool Execution via MCP]
+        G1 --> MCP[FastMCP Server<br/>Vessel, Claims, Rules, Billing]
+        G2 --> MCP
+        G3 --> MCP
+    end
+
+    subgraph SynthesisAndRecovery [Synthesis & Resilient Recovery]
+        DomainRouter --> Synthesizer[Result Synthesizer<br/>Factual Unification without Hallucination]
+        G1 -.->|Amount > $10k| HITL[HITLManager<br/>Senior Underwriter Review]
+        G1 -.->|Error| Tickets[TicketManager & CheckpointManager<br/>Durable Node Recovery]
+        Synthesizer --> MemoryStore[(Episodic Store & Memory Router)]
+        Synthesizer --> UserResponse([Final Coherent Response & Trace])
+    end
+```
+
+### 1. Agent Registry & Capabilities
+Central catalog (`multi_agent/registry.py`) providing dynamic agent discovery, typed input/output schemas, and registered tool sets:
+- **`PLANNING_AGENT`**: High-level goal decomposition, dependency DAG construction, and actuarial algorithm dispatch.
+- **`RAG_AGENT`**: Policy clause retrieval, deductible terms lookup, and Self-RAG groundedness checks.
+- **`MEMORY_AGENT`**: Customer history retrieval, profile preferences, and semantic fact consolidation.
+- **`AUTO_INSURANCE_CLAIM`**: Stateful accident claim investigation, damage photo validation, and settlement calculations.
+- **`POLICY_CANCELLATION`**: Tree of Thoughts customer retention incentive search and FastMCP refund calculation ($150 administrative fee).
+- **`HIGH_VALUE_VEHICLE_ADDITION`**: Marine yacht endorsement, surveyor report validation, and premium delta calculations.
+
+---
+
+### 2. Shared State & Structured Inter-Agent Handoffs
+Agents do not pass arbitrary text strings. Instead, execution progresses through typed `MultiAgentState` (`multi_agent/models.py`) with explicit `AgentHandoff` records:
+```python
+handoff = state.record_handoff(
+    from_agent="PLANNING_AGENT",
+    to_agent="RAG_AGENT",
+    payload_type="POLICY_QUERY",
+    summary="Request policy rules and deductibles schedule",
+    payload={"query": state.user_request}
+)
+```
+
+---
+
+### 3. Three Deterministic Demo Scenarios
+The web platform provides one-click deterministic demo presets for quick evaluation:
+1. **Demo 1 — Simple (Auto Claim Investigation)**:
+   - `Planner` $\to$ `RAG Agent` $\to$ `Memory Agent` $\to$ `Auto Claim Agent` (Settlement: $6,500 after $1,000 deductible) $\to$ `Result Synthesizer`.
+2. **Demo 2 — Knowledge + Domain (Policy Cancellation)**:
+   - `Planner` $\to$ `RAG Agent` $\to$ `Memory Agent` $\to$ `Policy Cancellation Agent` (Tree of Thoughts 15% Renewal Loyalty Discount + FastMCP pro-rata refund $850.00) $\to$ `Result Synthesizer`.
+3. **Demo 3 — Complex (High-Value Marine Endorsement)**:
+   - `Planner` $\to$ `RAG Agent` $\to$ `Memory Agent` $\to$ `Vehicle Addition Agent` (Grounded Underwriting validation for 2018 Sea Ray Yacht, $4,500/yr delta) $\to$ `Result Synthesizer`.
+
 ---
 
 ## Platform / UI + Admin System
 
 The Harborstone Marine Insurance platform provides a comprehensive **User Platform** and **Admin Dashboard** served via a unified REST API layer (`server_api.py`) and a modern Single-Page Application (`frontend/`).
 
-### 1. User Platform & Dynamic Agent Switching
-- **Interactive Chat Interface**: Live conversation stream with rich Markdown rendering, execution timers, run ID metadata, error recovery banners, and execution trace inspection.
-- **True Backend Agent Switching**: Changing the selected agent switches the underlying Python engine and execution path:
-  - **State Graph Workflows**:
-    - *Graph 1 (Auto Insurance Claim)*: Constrained ReAct evidence validation + Policy RAG + HITL threshold pause for claims > $10,000.
-    - *Graph 2 (Policy Cancellation & Retention)*: Tree of Thoughts (ToT) search for customer loyalty incentives + FastMCP pro-rata refund calculator ($150 cancellation fee).
-    - *Graph 3 (High-Value Vehicle Addition)*: Task Decomposition for required vessel documents + Constrained ReAct underwriting validation.
-  - **Planning & Decomposition System**:
-    - *Dynamic Decomposition DAG*: Interleaved replanning with runtime failure rerouting.
-    - *Static Decomposition-First DAG*: Acyclic upfront task breakdown.
-    - *Plan-and-Solve (PS)*: Deterministic actuarial math.
-    - *Tree of Thoughts (ToT)*: Deductible and coverage tradeoff exploration.
-    - *Grounded LATS*: MCTS guided by real underwriting rules in `GroundedEnvironment`.
-    - *Self-Refine & Reflexion*: Multi-trial self-correction loops.
-  - **RAG & Knowledge Retrieval**: Naive RAG, Hybrid Dense + BM25 with Reciprocal Rank Fusion, Agentic Multi-Hop, and Self-RAG verification.
-  - **Multi-Layer Memory**: Short-term conversation buffer, scratchpad, episodic router, and semantic fact consolidation.
+### 1. User Platform & Orchestration Modes
+- **Dual Execution Modes**:
+  - **`Multi-Agent (MAS)`**: Central orchestrator coordinates multi-step DAG workflows across Planner, RAG, Memory, Domain Agents, and Synthesizer.
+  - **`Single Agent`**: Direct execution with individual state graph agents, planning algorithms, or RAG models for isolated analysis.
+- **Live Execution Trace & DAG Timelines**: Step-by-step progress, latency metrics, inter-agent handoff chips, and run ID tracking.
 
 ---
 
 ### 2. Admin Dashboard Capabilities
-- **Agent Registry & MCP Tool Management**:
-  - Inspect all 6 system agents, operational status, and attached tools.
-  - Dynamically attach or detach registered FastMCP tools (`audit_high_risk_policies`, `get_customer_policies`, `get_vessel`, `check_vessel_eligibility`, `estimate_policy_premium_change`, `get_policy_update_requirements`, `apply_cancellation_rules`, `approve_claim`, `switch_user_role`).
-- **RAG Document Knowledge Base**:
-  - List indexed policy chunks, view metadata, and delete chunks.
-  - Upload and index new underwriting guidelines and policy clauses with automatic Chroma vector embedding and hybrid indexing.
-- **Human-in-the-Loop (HITL) Queue**:
-  - Live monitoring of paused state graph executions awaiting human decision.
-  - Single-click **Approve** and **Reject** actions calling `HITLManager.resolve()`, persisting audit decision notes and resuming the paused workflow.
-- **Failure Tickets & Checkpoint-Based Recovery**:
-  - Track persistent failure tickets across their strict lifecycle (`OPEN` $\to$ `INVESTIGATING` $\to$ `RESOLVED`).
-  - **Resolve & Resume Run**: Admin resolves the root cause and triggers true checkpoint recovery via `CheckpointManager`, resuming execution from the exact failed node **without restarting from START**.
+- **Multi-Agent Runs Diagnostics**: Inspect all active and completed MAS runs, view execution DAGs, handoff events, and synthesis summaries.
+- **Agent Registry & MCP Tool Management**: Inspect all 6 system agents and dynamically attach/detach registered FastMCP tools.
+- **RAG Document Knowledge Base**: Upload, index, inspect, and delete underwriting policy chunks.
+- **Human-in-the-Loop (HITL) Queue**: Review paused executions and trigger one-click Approve / Reject actions with audit notes.
+- **Failure Tickets & Checkpoint-Based Recovery**: Resolve tickets across `OPEN` $\to$ `INVESTIGATING` $\to$ `RESOLVED` and resume failed runs from safe node checkpoints without restarting from `START`.
 
 ---
 
@@ -174,9 +232,9 @@ The frontend API client layer (`frontend/api.js`) provides a typed contract with
    ```
    Open your browser at **`http://localhost:8000`**.
 
-2. **Run Platform & Subsystem Automated Tests (34/34 Pass)**:
+2. **Run Full Automated Test Suite (44/44 Pass)**:
    ```bash
-   python -m pytest tests/test_platform_api.py state_graph/test_person2_suite.py planning_eval/test_planning_algorithms.py -v
+   python -m pytest tests/test_multi_agent_system.py tests/test_platform_api.py state_graph/test_person2_suite.py planning_eval/test_planning_algorithms.py -v
    ```
 
 ---
