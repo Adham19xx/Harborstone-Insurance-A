@@ -141,4 +141,3 @@ CREATE TABLE IF NOT EXISTS FailureTickets (
         REFERENCES GraphRuns(run_id)
         ON DELETE CASCADE
 );
-

@@ -26,7 +26,7 @@
   {
     "Method": "Tree of Thoughts (ToT)",
     "Task Success": "15/15 (100.0%)",
-    "Avg LLM Calls": "16.0",
+    "Avg LLM Calls": "18.0",
     "Avg Tokens": "5,400",
     "Avg Latency": "0.39s",
     "Est Cost/Run": "$0.038"
@@ -41,7 +41,7 @@
   },
   {
     "Method": "LATS (Grounded Env)",
-    "Task Success": "12/15 (80.0%)",
+    "Task Success": "8/15 (53.3%)",
     "Avg LLM Calls": "10.0",
     "Avg Tokens": "8,100",
     "Avg Latency": "0.64s",
@@ -57,10 +57,10 @@
   },
   {
     "Method": "Reflexion (Multi-Trial)",
-    "Task Success": "12/15 (80.0%)",
-    "Avg LLM Calls": "4.4",
-    "Avg Tokens": "5,720",
+    "Task Success": "8/15 (53.3%)",
+    "Avg LLM Calls": "3.9",
+    "Avg Tokens": "5,026",
     "Avg Latency": "0.58s",
-    "Est Cost/Run": "$0.042"
+    "Est Cost/Run": "$0.037"
   }
 ]

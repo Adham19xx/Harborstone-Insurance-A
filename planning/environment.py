@@ -126,6 +126,19 @@ class GroundedEnvironment(Environment):
 class UngroundedEnvironment:
     """Ungrounded self-evaluating critique for deliberate contrast demonstration."""
 
+    def __init__(self, success_threshold: float = 0.5):
+        self.success_threshold = success_threshold
+
+    def evaluate(self, task: str = "", output: str = "", *, mcp_result: Any = None) -> EnvironmentFeedback:
+        return EnvironmentFeedback(
+            score=1.0,
+            success=True,
+            message="Accepted naively by ungrounded critique without domain checks.",
+            grounding_source="Ungrounded Self-Critique",
+            caught_issues=[],
+            passed_checks=["Form looks complete"],
+        )
+
     def evaluate_proposal(self, proposal: Dict[str, Any]) -> EnvironmentFeedback:
         has_vessel = "vessel_type" in proposal or "vessel_name" in proposal or "value" in proposal or "new_vessel" in str(proposal)
         if has_vessel:
@@ -145,3 +158,4 @@ class UngroundedEnvironment:
             caught_issues=["Incomplete"],
             passed_checks=[],
         )
+

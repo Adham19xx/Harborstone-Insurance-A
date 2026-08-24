@@ -93,6 +93,11 @@ class ReflectionResult:
     latency_s: float = 0.0
     improved: bool = False              # True if revised passes rubric
 
+    @property
+    def success(self) -> bool:
+        return self.improved or bool(self.revised)
+
+
 
 # ---------------------------------------------------------------------------
 # Prompts

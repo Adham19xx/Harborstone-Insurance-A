@@ -1,30 +1,32 @@
-"""
-Shared state-graph infrastructure for Harborstone Insurance.
+"""Harborstone Insurance — State Graph Architecture Package
 
-This package contains the common state model, checkpointing,
-failure ticketing, human-in-the-loop support, MCP integration,
-and the three stateful insurance workflow graphs.
+Contains persistent, recoverable state graph infrastructure and agents for:
+1. Multi-Party Marine Claim Investigation (Decomposition + RAG)
+2. High-Risk Fleet Endorsement & Appeal (Tree of Thoughts + Constrained ReAct)
+3. Emergency Vessel Salvage & Maritime Distress Handoff (LATS + Constrained ReAct)
 """
-from state_graph.models import GraphState, GraphStatus, GraphEventType, HITLRequest
-from state_graph.checkpointing import CheckpointManager
-from state_graph.failure_tickets import TicketManager, FailureTicket, TicketStatus, FailureType
-from state_graph.Hitl import HITLManager
-from state_graph.graph_1 import AutoInsuranceClaimGraph
-from state_graph.graph_2 import PolicyCancellationGraph
-from state_graph.graph_3 import HighValueVehicleAdditionGraph
+
+from .checkpointing import StateCheckpointer, CheckpointManager
+from .hitl_sqlite import HITLManager, HITLTask, HITLStatus
+from .ticket_system import TicketManager, FailureTicket, TicketStatus
+from .engine import StateGraph, GraphRunResult, GraphStatus
+
+# Try importing models and additional graphs if available
+try:
+    from state_graph.models import GraphState, GraphStatus, GraphEventType, HITLRequest
+except ImportError:
+    pass
 
 __all__ = [
-    "GraphState",
-    "GraphStatus",
-    "GraphEventType",
-    "HITLRequest",
+    "StateCheckpointer",
     "CheckpointManager",
-    "TicketManager",
-    "FailureTicket",
-    "TicketStatus",
-    "FailureType",
-    "HITLManager",
-    "AutoInsuranceClaimGraph",
-    "PolicyCancellationGraph",
-    "HighValueVehicleAdditionGraph",
+    "MarineHITLManager",
+    "HITLTask",
+    "HITLStatus",
+    "MarineTicketManager",
+    "MarineFailureTicket",
+    "MarineTicketStatus",
+    "StateGraph",
+    "GraphRunResult",
+    "MarineGraphStatus",
 ]
