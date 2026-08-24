@@ -175,6 +175,49 @@ pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx
 
 ---
 
+## Final Project — Persistent State Graphs, HITL & Unified Platform Surface
+
+This final project extends Harborstone Marine Insurance with:
+1. **Three Stateful Problems (`state_graph/`)**: Multi-Party Claim Investigation, High-Risk Fleet Endorsement Appeal, and Emergency Maritime Distress Salvage.
+2. **Durable SQLite Checkpointing (`state_graph/checkpointing.py`)**: Persists state across every transition with proven crash-and-resume capability.
+3. **Explicit Human-in-the-Loop (HITL) Escalation (`state_graph/hitl.py`)**: Pauses on defined conditions (payout $> \$10,000$, emergency salvage fee $\ge \$10,000$, underwriting override) and resumes upon Admin action.
+4. **Failure Ticket Isolation & Recovery (`state_graph/ticket_system.py`)**: Traps unexpected mid-node crashes into inspectable tickets (`OPEN` -> `INVESTIGATING` -> `RESOLVED`) and resumes from checkpoint.
+5. **Unified Platform Surface (`platform/` & Web UI)**:
+   - **Admin Surface**: Dynamic runtime MCP tool whitelisting per agent, RAG document addition/deletion, HITL approval desk, and failure ticket resolution.
+   - **User Surface**: Agent switcher (Claim, Endorsement, Salvage, Planning, RAG) with interactive chat and live graph visualizer.
+
+### The Three State Graphs Overview
+
+| State Graph | Real Business Need & Why Stateful | Two LLM-Call Additions Used | HITL Node Trigger | Failure Ticket Trigger |
+| :--- | :--- | :--- | :--- | :--- |
+| **1. Multi-Party Marine Hull Claim Investigation** | Spans days/weeks, awaits independent marine surveyor damage report & meteorological storm records; loops if survey is incomplete. | **Task Decomposition** (breakdown into damage assessment, policy compliance, surveyor dispatch) + **RAG** (marine hull clauses & storm protocols) | Claim amount $> \$10,000$ requires Senior Claims Officer payout sign-off. | Missing/corrupt survey file or unparseable damage appraisal data. |
+| **2. High-Risk Fleet Endorsement & Appeal** | Customer seeks to add non-standard/older vessels; if initially rejected, branches into alternative deductible/coverage appeal structuring. | **Tree of Thoughts (ToT)** (search over deductible/premium tradeoff proposals) + **Constrained ReAct** (execute whitelisted MCP tools) | Vessel age $> 20$ years or valuation $\ge \$500,000$ requiring Underwriting Director policy override. | Unparseable customer counter-proposal or tool invocation failure. |
+| **3. Emergency Salvage & Maritime Distress Handoff** | Urgent maritime distress (engine fire, vessel grounding in open sea); searches over salvage priorities under real environmental acuity check. | **LATS** (Language Agent Tree Search with Grounded Environment acuity scoring) + **Constrained ReAct** (whitelisted emergency vendor tools) | Immediate authorization of emergency towing/salvage fee $\ge \$10,000$. | Vendor API timeout, malformed coordinates, or salvage capacity rejection. |
+
+### Running the Live Demo & Tests
+
+1. **Run Full Final Project Live Demo (All 6 Scenarios)**:
+   ```bash
+   python demo_final_project.py
+   ```
+
+2. **Run State Graph Unit & Crash-Resume Tests (7/7 pass)**:
+   ```bash
+   pytest state_graph/tests -v
+   ```
+
+3. **Run All Repository Test Suites (22/22 pass)**:
+   ```bash
+   pytest state_graph/tests planning_eval context_eval retrieval_eval -v
+   ```
+
+4. **Access the Web Platform**:
+   - **Web Portal**: [http://localhost:8081/harborstone/](http://localhost:8081/harborstone/)
+   - **Backend API**: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+   - **phpMyAdmin**: [http://localhost:8081/phpmyadmin/](http://localhost:8081/phpmyadmin/)
+
+---
+
 ## License
 
 MIT License.

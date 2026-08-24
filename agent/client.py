@@ -1,126 +1,129 @@
 import asyncio
 import sys
+
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+if hasattr(sys.stderr, 'reconfigure'):
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 # ==========================================
-# 1. معالجات الأحداث (Event & Callback Handlers)
+# 1. Event & Callback Handlers
 # ==========================================
 
 def progress_callback(progress: float, total: float | None):
-    """دالة استقبال تحديثات شريط التقدم من الخادم (Progress Tracking)"""
+    """Progress tracking notification handler"""
     percentage = (progress / total) * 100 if total else progress
-    print(f"⏳ [إشعار تقدم من الخادم]: اكتمل {percentage:.0f}% من العملية...")
+    print(f"⏳ [Server Progress]: {percentage:.0f}% completed...")
 
 def handle_list_changed_notification():
-    """دالة استقبال إشعار تغيير قائمة الأدوات الديناميكية (Notifications)"""
-    print("\n🔔 [إشعار بروتوكول]: تم تلقي notifications/tools/list_changed! تغيرت صلاحيات/أدوات الخادم.")
+    """Dynamic tool list changed notification handler"""
+    print("\n🔔 [Protocol Notification]: Received notifications/tools/list_changed! Server tool capabilities updated.")
 
 # ==========================================
-# 2. المشغل الرئيسي للعميل (Agent Execution Loop)
+# 2. Agent Execution Loop
 # ==========================================
 
 async def run_harborstone_agent():
-    print("🚀 بدء تشغيل عميل Harborstone Insurance MCP Agent...\n")
+    print("🚀 Starting Harborstone Insurance MCP Agent Client...\n")
 
-    # أ) تحديد بارامترات الاتصال بخادم MCP عبر Stdio
+    # A) Define MCP server connection parameters over Stdio
     server_params = StdioServerParameters(
-        command=sys.executable, # يضمن هذا السطر استخدام بايثون الخاص بـ venv حصراً
+        command=sys.executable,
         args=["mcp_server/server.py"], 
         env=None
     )
 
-    # ب) فتح قناة الاتصال بإنبوب Stdio
+    # B) Open Stdio connection channel
     async with stdio_client(server_params) as (read, write):
         async with ClientSession(read, write) as session:
             
             # ----------------------------------------------------
-            # Step 1: المصافحة والتحقق من الصلاحيات (Capability Negotiation)
+            # Step 1: Handshake & Capability Negotiation
             # ----------------------------------------------------
-            print("--- 1. المصافحة وإعلان الصلاحيات (Handshake) ---")
+            print("--- 1. Handshake & Capability Negotiation ---")
             init_result = await session.initialize()
-            print(f"✅ تم الاتصال بنجاح مع الخادم: {init_result.serverInfo.name}")
+            print(f"✅ Connected successfully to server: {init_result.serverInfo.name}")
             
-            # فحص الصلاحيات المُعلنة من الخادم قبل الاعتماد عليها
             capabilities = init_result.capabilities
-            print(f"📋 الصلاحيات المتاحة: Tools={bool(capabilities.tools)}, Resources={bool(capabilities.resources)}, Prompts={bool(capabilities.prompts)}\n")
+            print(f"📋 Available Capabilities: Tools={bool(capabilities.tools)}, Resources={bool(capabilities.resources)}, Prompts={bool(capabilities.prompts)}\n")
 
             # ----------------------------------------------------
-            # Step 2: قراءة الموارد (Resources/Read)
+            # Step 2: Read Resources (Static & Dynamic)
             # ----------------------------------------------------
-            print("--- 2. قراءة الموارد الاستاتيكية والديناميكية (Resources) ---")
+            print("--- 2. Reading Static & Dynamic Resources ---")
             
-            # قراءة المورد 1: شروط وأحكام وثيقة التأمين
+            # Resource 1: Policy Terms
             terms_resource = await session.read_resource("harborstone://policies/terms/marine-hull")
-            print("📜 [المورد 1 - شروط وثيقة التأمين البحري]:")
+            print("📜 [Resource 1 - Marine Hull Policy Terms]:")
             print(terms_resource.contents[0].text)
 
-            # قراءة المورد 2: تقرير المطالبات المعلقة
+            # Resource 2: Pending Claims Summary
             pending_claims = await session.read_resource("harborstone://claims/pending-summary")
-            print("\n📊 [المورد 2 - سجل المطالبات المعلقة في الداتابيز]:")
+            print("\n📊 [Resource 2 - Pending Claims from Database]:")
             print(pending_claims.contents[0].text)
             print()
 
             # ----------------------------------------------------
-            # Step 3: استخدام قوالب الأوامر الجاهزة (MCP Prompts)
+            # Step 3: Fetch & Use Pre-built Prompts
             # ----------------------------------------------------
-            print("--- 3. جلب واستخدام قوالب المطالبات الجاهزة (Prompts) ---")
+            print("--- 3. Fetching Pre-built Prompt Templates ---")
             prompt_data = await session.get_prompt("draft_claim_investigation", arguments={"claim_id": "3"})
-            print("💡 [القالب المولد للتحقيق في المطالبة رقم 3]:")
+            print("💡 [Generated Prompt for Claim #3 Investigation]:")
             print(prompt_data.messages[0].content.text)
             print()
 
             # ----------------------------------------------------
-            # Step 4: استدعاء أداة طويلة مع تتبع التقدم (Progress Tracking)
+            # Step 4: Execute Long-Running Tool with Progress Tracking
             # ----------------------------------------------------
-            print("--- 4. تنفيذ أداة تدقيق المخاطر (Progress Tracking) ---")
-            # تم إزالة المعامل on_progress ليتوافق مع مكتبة العميل الحالية
+            print("--- 4. Executing Risk Audit Tool (Progress Tracking) ---")
             audit_response = await session.call_tool(
                 "audit_high_risk_policies",
                 arguments={}
             )
-            print(f"🎯 [نتيجة الأداة]: {audit_response.content[0].text}\n")
+            print(f"🎯 [Tool Output]: {audit_response.content[0].text}\n")
 
             # ----------------------------------------------------
-            # Step 5: اختبار الحماية والتأكيد البشري (Auth & Elicitation)
+            # Step 5: Authorization & Human Elicitation
             # ----------------------------------------------------
-            print("--- 5. اختبار الأمان والتأكيد البشري (Authorization & Elicitation) ---")
+            print("--- 5. Authorization & Human-in-the-Loop Elicitation ---")
             
-            # محاولة 1: رفض الصلاحية للـ Customer Support
-            print("🔒 [محاولة 1]: طلب موافقة بصلاحية 'Customer Support'...")
+            # Attempt 1: Reject Customer Support role
+            print("🔒 [Attempt 1]: Requesting approval under 'Customer Support' role...")
             unauth_res = await session.call_tool(
                 "approve_claim",
                 arguments={"claim_id": 3, "user_role": "Customer Support"}
             )
-            print(f"🛡️ [رد السيرفر]: {unauth_res.content[0].text}\n")
+            print(f"🛡️ [Server Response]: {unauth_res.content[0].text}\n")
 
-            # تغيير الدور ودفع الإشعار
-            print("🔄 [تغيير الدور]: رفع الصلاحية إلى 'Claims Officer'...")
+            # Role Escalation
+            print("🔄 [Role Escalation]: Upgrading active role to 'Claims Officer'...")
             role_res = await session.call_tool(
                 "switch_user_role",
                 arguments={"new_role": "Claims Officer"}
             )
-            print(f"📣 [رد السيرفر]: {role_res.content[0].text}")
+            print(f"📣 [Server Response]: {role_res.content[0].text}")
             handle_list_changed_notification()
             print()
 
-            # محاولة 2: الموافقة بصلاحية عالية ومبلغ ضخم ($38,000) لتفعيل الـ Elicitation
-            print("⚠️ [محاولة 2]: طلب موافقة على المطالبة رقم 3 بقيمة تتجاوز الحد الآمن...")
+            # Attempt 2: High-value claim ($38,000) triggering Human Elicitation
+            print("⚠️ [Attempt 2]: Requesting approval for Claim #3 exceeding safe threshold ($38,000)...")
             
-            # محاكاة التوقف والتأكيد البشري (Mid-call Elicitation)
-            print("\n" + "="*50)
-            print("🛑 [تنبيه Elicitation من السيرفر]: المطالبة رقم 3 قيمتها $38,000.00.")
-            user_input = input("هل تؤكد الموافقة على صرف المبلغ من قاعدة البيانات؟ (yes/no): ").strip().lower()
-            print("="*50 + "\n")
+            print("\n" + "="*60)
+            print("🛑 [Server Elicitation Alert]: Claim #3 amount is $38,000.00.")
+            user_input = input("Do you confirm payout approval from the database? (yes/no): ").strip().lower()
+            print("="*60 + "\n")
 
-            if user_input in ["yes", "y", "نعم"]:
+            if user_input in ["yes", "y"]:
                 approve_res = await session.call_tool(
                     "approve_claim",
                     arguments={"claim_id": 3, "user_role": "Claims Officer"}
                 )
-                print(f"🎉 [النتيجة النهائية]: {approve_res.content[0].text}")
+                print(f"🎉 [Final Result]: {approve_res.content[0].text}")
             else:
-                print("❌ تم إلغاء العملية بناءً على قرار المستخدم البشري.")
+                print("❌ Operation cancelled by human decision.")
 
 if __name__ == "__main__":
     asyncio.run(run_harborstone_agent())

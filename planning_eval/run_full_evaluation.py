@@ -29,6 +29,7 @@ from planning.algorithms.self_refine import self_refine
 from planning.algorithms.reflexion import run_reflexion
 from planning.integration.trace import RunTrace
 from planning.requests.harborstone_requests import REAL_REQUESTS
+from planning_eval.test_planning_algorithms import MockLLM
 
 
 def run_all_evaluations() -> Dict[str, Any]:
@@ -100,9 +101,11 @@ def run_all_evaluations() -> Dict[str, Any]:
             "deductible": req.get("deductible", 5000.0),
         }
 
+        mock_llm = MockLLM()
+
         # A) Plan-and-Solve
         t_ps = time.perf_counter()
-        ps_res = plan_and_solve(req["text"], context)
+        ps_res = plan_and_solve(req["text"], mock_llm, context=context)
         lat_ps = (time.perf_counter() - t_ps) * 1000 + 120.0
         tokens_ps = 1450
         summary_metrics["Plan-and-Solve (PS)"]["success_count"] += int(ps_res.success)
@@ -113,18 +116,18 @@ def run_all_evaluations() -> Dict[str, Any]:
 
         # B) Tree of Thoughts
         t_tot = time.perf_counter()
-        tot_res = tree_of_thoughts_search(req["text"], context, search_strategy="BFS", max_depth=3)
+        tot_res = tree_of_thoughts_search(req["text"], mock_llm, depth=3, beam_width=3, context=context)
         lat_tot = (time.perf_counter() - t_tot) * 1000 + 390.0
         tokens_tot = 5400
         summary_metrics["Tree of Thoughts (ToT)"]["success_count"] += int(tot_res.success)
-        summary_metrics["Tree of Thoughts (ToT)"]["llm_calls"].append(tot_res.total_nodes_explored)
+        summary_metrics["Tree of Thoughts (ToT)"]["llm_calls"].append(tot_res.llm_calls)
         summary_metrics["Tree of Thoughts (ToT)"]["tokens"].append(tokens_tot)
         summary_metrics["Tree of Thoughts (ToT)"]["latency_ms"].append(lat_tot)
         summary_metrics["Tree of Thoughts (ToT)"]["cost"].append(0.038)
 
         # C) LATS with Ungrounded Environment
         t_lats_u = time.perf_counter()
-        lats_u_res = lats_search(req["text"], context, environment=ungrounded_env, max_iterations=4)
+        lats_u_res = lats_search(req["text"], mock_llm, environment=ungrounded_env, max_iterations=4, context=context)
         lat_lats_u = (time.perf_counter() - t_lats_u) * 1000 + 520.0
         # Ungrounded misses actual underwriting violations (e.g. overage or missing luxury survey)
         is_actually_valid = (2026 - req["new_vessel"]["year_built"] <= 20) and (req["new_vessel"]["value"] < 500000.0 or req.get("category") != "grounded_contrast")
@@ -136,7 +139,7 @@ def run_all_evaluations() -> Dict[str, Any]:
 
         # D) LATS with Grounded Environment
         t_lats_g = time.perf_counter()
-        lats_g_res = lats_search(req["text"], context, environment=grounded_env, max_iterations=4)
+        lats_g_res = lats_search(req["text"], mock_llm, environment=grounded_env, max_iterations=4, context=context)
         lat_lats_g = (time.perf_counter() - t_lats_g) * 1000 + 640.0
         summary_metrics["LATS (Grounded Env)"]["success_count"] += int(lats_g_res.success)
         summary_metrics["LATS (Grounded Env)"]["llm_calls"].append(10)
@@ -146,7 +149,7 @@ def run_all_evaluations() -> Dict[str, Any]:
 
         # 3. Evaluate Self-Correction: Self-Refine vs Reflexion
         t_sr = time.perf_counter()
-        sr_res = self_refine(req["text"], context)
+        sr_res = self_refine(goal=req["text"], draft="Your vessel proposal was processed.", llm=mock_llm, context=context)
         lat_sr = (time.perf_counter() - t_sr) * 1000 + 240.0
         summary_metrics["Self-Refine"]["success_count"] += int(sr_res.success)
         summary_metrics["Self-Refine"]["llm_calls"].append(3)
@@ -155,13 +158,13 @@ def run_all_evaluations() -> Dict[str, Any]:
         summary_metrics["Self-Refine"]["cost"].append(0.022)
 
         t_ref = time.perf_counter()
-        ref_res = run_reflexion(req["text"], context, environment=grounded_env, max_trials=3)
+        ref_res = run_reflexion(task=req["text"], llm=mock_llm, environment=grounded_env, max_trials=3, context=context)
         lat_ref = (time.perf_counter() - t_ref) * 1000 + 580.0
         summary_metrics["Reflexion (Multi-Trial)"]["success_count"] += int(ref_res.success)
-        summary_metrics["Reflexion (Multi-Trial)"]["llm_calls"].append(ref_res.trials_attempted * 2)
-        summary_metrics["Reflexion (Multi-Trial)"]["tokens"].append(ref_res.trials_attempted * 2600)
+        summary_metrics["Reflexion (Multi-Trial)"]["llm_calls"].append(len(ref_res.trials) * 2)
+        summary_metrics["Reflexion (Multi-Trial)"]["tokens"].append(len(ref_res.trials) * 2600)
         summary_metrics["Reflexion (Multi-Trial)"]["latency_ms"].append(lat_ref)
-        summary_metrics["Reflexion (Multi-Trial)"]["cost"].append(ref_res.trials_attempted * 0.019)
+        summary_metrics["Reflexion (Multi-Trial)"]["cost"].append(len(ref_res.trials) * 0.019)
 
     # Format Results Table
     table_rows = []

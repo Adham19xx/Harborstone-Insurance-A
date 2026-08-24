@@ -1,5 +1,9 @@
-from evaluator import ContextEvaluator
-from metrics import ContextMetrics
+try:
+    from context_eval.evaluator import ContextEvaluator
+    from context_eval.metrics import ContextMetrics
+except ImportError:
+    from evaluator import ContextEvaluator
+    from metrics import ContextMetrics
 
 
 def build_messages(count):

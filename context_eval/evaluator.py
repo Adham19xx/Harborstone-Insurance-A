@@ -1,8 +1,15 @@
 import time
-from sliding_window import SlidingWindow
-from observation_masking import ObservationMasking
-from recursive_summary import RecursiveSummarizer
-from zone_pruning import ZonePruner
+try:
+    from context_eval.sliding_window import SlidingWindow
+    from context_eval.observation_masking import ObservationMasking
+    from context_eval.recursive_summary import RecursiveSummarizer
+    from context_eval.zone_pruning import ZonePruner
+except ImportError:
+    from sliding_window import SlidingWindow
+    from observation_masking import ObservationMasking
+    from recursive_summary import RecursiveSummarizer
+    from zone_pruning import ZonePruner
+
 
 
 class ContextEvaluator:

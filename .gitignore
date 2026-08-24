@@ -3,6 +3,10 @@ __pycache__/
 *.py[codz]
 *$py.class
 .env
+db/*.db
+db/chroma/
+db/chroma_eval/
+.pytest_cache/
 
 # C extensions
 *.so
