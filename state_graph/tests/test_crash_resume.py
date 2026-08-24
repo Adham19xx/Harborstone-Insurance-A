@@ -14,13 +14,13 @@ from pathlib import Path
 import pytest
 
 from state_graph.checkpointing import StateCheckpointer
-from state_graph.hitl import HITLManager
+from state_graph.hitl_sqlite import HITLManager
 from state_graph.ticket_system import TicketManager
 from state_graph.engine import StateGraph, GraphStatus, END
 
 
 def test_crash_and_resume_from_durable_sqlite_checkpoint():
-    with tempfile.TemporaryDirectory() as tmpdir:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmpdir:
         db_path = Path(tmpdir) / "durable_checkpoints.db"
         thread_id = "CRASH-TEST-THREAD-99"
 

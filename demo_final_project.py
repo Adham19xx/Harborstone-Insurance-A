@@ -32,7 +32,7 @@ if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from state_graph.checkpointing import StateCheckpointer
-from state_graph.hitl import HITLManager, HITLStatus
+from state_graph.hitl_sqlite import HITLManager, HITLStatus
 from state_graph.ticket_system import TicketManager, TicketStatus
 from state_graph.engine import StateGraph, GraphStatus, END
 from state_graph.claim_graph import create_claim_investigation_graph

@@ -118,6 +118,147 @@ The Grounded Environment (`planning/environment.py`) replaces superficial LLM se
 - **Ungrounded Critic**: Accepts an invalid proposal for an over-age ($750k, 31-year-old) vessel with missing survey as valid (`score = 1.0`).
 - **Grounded Engine**: Immediately flags 3 critical violations (Age > 20 years, Missing Independent Marine Surveyor Appraisal, Below-minimum Deductible), rejecting the plan with `score = 0.0`.
 
+## Multi-Agent System (MAS) Architecture
+
+Harborstone Marine Insurance incorporates a true **Multi-Agent System (MAS)** where multiple specialized agents dynamically collaborate on a single user request through structured state handoffs, dependency-aware DAG scheduling, and factual result synthesis.
+
+```mermaid
+flowchart TD
+    User([User / Policyholder]) --> Router[Multi-Agent Router / API Layer]
+    Router --> Orchestrator[MultiAgentOrchestrator]
+    
+    subgraph PlanningLayer [Planning & Strategy Layer]
+        Orchestrator --> Planner[Autonomous Planning Agent<br/>Dynamic DAG & Task Decomposition]
+    end
+
+    subgraph KnowledgeAndContext [Parallel Grounding Layer]
+        Planner -->|Structured Query| RAG[Policy Knowledge RAG Agent<br/>Dense + BM25 Hybrid + Self-RAG]
+        Planner -->|Customer ID| Memory[Memory Agent<br/>Consolidated Semantic Facts & Preferences]
+    end
+
+    subgraph DomainLayer [Domain Execution Layer]
+        RAG -->|Verified Clauses| DomainRouter{Domain Agent Dispatch}
+        Memory -->|Customer Context| DomainRouter
+        
+        DomainRouter -->|Claim Workflow| G1[Graph 1: Auto Claim<br/>Constrained ReAct + Photos]
+        DomainRouter -->|Cancellation| G2[Graph 2: Policy Cancellation<br/>Tree of Thoughts + Pro-Rata Refund]
+        DomainRouter -->|Endorsement| G3[Graph 3: High-Value Vessel<br/>Task Decomposition + Grounded Underwriting]
+    end
+
+    subgraph ToolLayer [Tool Execution via MCP]
+        G1 --> MCP[FastMCP Server<br/>Vessel, Claims, Rules, Billing]
+        G2 --> MCP
+        G3 --> MCP
+    end
+
+    subgraph SynthesisAndRecovery [Synthesis & Resilient Recovery]
+        DomainRouter --> Synthesizer[Result Synthesizer<br/>Factual Unification without Hallucination]
+        G1 -.->|Amount > $10k| HITL[HITLManager<br/>Senior Underwriter Review]
+        G1 -.->|Error| Tickets[TicketManager & CheckpointManager<br/>Durable Node Recovery]
+        Synthesizer --> MemoryStore[(Episodic Store & Memory Router)]
+        Synthesizer --> UserResponse([Final Coherent Response & Trace])
+    end
+```
+
+### 1. Agent Registry & Capabilities
+Central catalog (`multi_agent/registry.py`) providing dynamic agent discovery, typed input/output schemas, and registered tool sets:
+- **`PLANNING_AGENT`**: High-level goal decomposition, dependency DAG construction, and actuarial algorithm dispatch.
+- **`RAG_AGENT`**: Policy clause retrieval, deductible terms lookup, and Self-RAG groundedness checks.
+- **`MEMORY_AGENT`**: Customer history retrieval, profile preferences, and semantic fact consolidation.
+- **`AUTO_INSURANCE_CLAIM`**: Stateful accident claim investigation, damage photo validation, and settlement calculations.
+- **`POLICY_CANCELLATION`**: Tree of Thoughts customer retention incentive search and FastMCP refund calculation ($150 administrative fee).
+- **`HIGH_VALUE_VEHICLE_ADDITION`**: Marine yacht endorsement, surveyor report validation, and premium delta calculations.
+
+---
+
+### 2. Shared State & Structured Inter-Agent Handoffs
+Agents do not pass arbitrary text strings. Instead, execution progresses through typed `MultiAgentState` (`multi_agent/models.py`) with explicit `AgentHandoff` records:
+```python
+handoff = state.record_handoff(
+    from_agent="PLANNING_AGENT",
+    to_agent="RAG_AGENT",
+    payload_type="POLICY_QUERY",
+    summary="Request policy rules and deductibles schedule",
+    payload={"query": state.user_request}
+)
+```
+
+---
+
+### 3. Three Deterministic Demo Scenarios
+The web platform provides one-click deterministic demo presets for quick evaluation:
+1. **Demo 1 — Simple (Auto Claim Investigation)**:
+   - `Planner` $\to$ `RAG Agent` $\to$ `Memory Agent` $\to$ `Auto Claim Agent` (Settlement: $6,500 after $1,000 deductible) $\to$ `Result Synthesizer`.
+2. **Demo 2 — Knowledge + Domain (Policy Cancellation)**:
+   - `Planner` $\to$ `RAG Agent` $\to$ `Memory Agent` $\to$ `Policy Cancellation Agent` (Tree of Thoughts 15% Renewal Loyalty Discount + FastMCP pro-rata refund $850.00) $\to$ `Result Synthesizer`.
+3. **Demo 3 — Complex (High-Value Marine Endorsement)**:
+   - `Planner` $\to$ `RAG Agent` $\to$ `Memory Agent` $\to$ `Vehicle Addition Agent` (Grounded Underwriting validation for 2018 Sea Ray Yacht, $4,500/yr delta) $\to$ `Result Synthesizer`.
+
+---
+
+## Platform / UI + Admin System
+
+The Harborstone Marine Insurance platform provides a comprehensive **User Platform** and **Admin Dashboard** served via a unified REST API layer (`server_api.py`) and a modern Single-Page Application (`frontend/`).
+
+### 1. User Platform & Orchestration Modes
+- **Dual Execution Modes**:
+  - **`Multi-Agent (MAS)`**: Central orchestrator coordinates multi-step DAG workflows across Planner, RAG, Memory, Domain Agents, and Synthesizer.
+  - **`Single Agent`**: Direct execution with individual state graph agents, planning algorithms, or RAG models for isolated analysis.
+- **Live Execution Trace & DAG Timelines**: Step-by-step progress, latency metrics, inter-agent handoff chips, and run ID tracking.
+
+---
+
+### 2. Admin Dashboard Capabilities
+- **Multi-Agent Runs Diagnostics**: Inspect all active and completed MAS runs, view execution DAGs, handoff events, and synthesis summaries.
+- **Agent Registry & MCP Tool Management**: Inspect all 6 system agents and dynamically attach/detach registered FastMCP tools.
+- **RAG Document Knowledge Base**: Upload, index, inspect, and delete underwriting policy chunks.
+- **Human-in-the-Loop (HITL) Queue**: Review paused executions and trigger one-click Approve / Reject actions with audit notes.
+- **Failure Tickets & Checkpoint-Based Recovery**: Resolve tickets across `OPEN` $\to$ `INVESTIGATING` $\to$ `RESOLVED` and resume failed runs from safe node checkpoints without restarting from `START`.
+
+---
+
+### 3. API Transport & Dual Architecture (Mock vs. Real)
+The frontend API client layer (`frontend/api.js`) provides a typed contract with dynamic runtime switching:
+- **`RealApiAdapter`**: Sends async HTTP requests to the live FastAPI / Starlette backend (`server_api.py`).
+- **`MockApiAdapter`**: Deterministic local contract enabling offline testing and standalone frontend evaluation.
+
+---
+
+## Running the Web Platform & API
+
+1. **Start the Platform REST API & Web UI**:
+   ```bash
+   python server_api.py
+   ```
+   Open your browser at **`http://localhost:8000`**.
+
+2. **Run Full Automated Test Suite (44/44 Pass)**:
+   ```bash
+   python -m pytest tests/test_multi_agent_system.py tests/test_platform_api.py state_graph/test_person2_suite.py planning_eval/test_planning_algorithms.py -v
+   ```
+
+---
+
+## Docker Deployment
+
+Reproducible single-command deployment using Docker & Docker Compose:
+
+1. **Build and Run with Docker Compose**:
+   ```bash
+   docker-compose up --build
+   ```
+
+2. **Manual Docker Build**:
+   ```bash
+   docker build -t harborstone-insurance-platform:latest .
+   docker run -p 8000:8000 --name harborstone-platform harborstone-insurance-platform:latest
+   ```
+
+3. **Container Health Check**:
+   ```bash
+   curl -f http://localhost:8000/api/health
+   ```
+
 ---
 
 ## Prerequisites & Installation
@@ -133,7 +274,7 @@ cd Harborstone-Insurance-A
 pip install -r requirements.txt.txt
 pip install -r agent/requirements.txt
 pip install -r planning/requirements.txt
-pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx
+pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx uvicorn starlette httpx
 ```
 
 ## Running the Planning System
@@ -172,6 +313,7 @@ pip install fastmcp chromadb rank_bm25 tabulate pytest pytest-asyncio networkx
 - `check_vessel_eligibility(vessel_type, year_built, value)` — validates vessel underwriting rules.
 - `estimate_policy_premium_change(...)` — computes incremental premium.
 - `get_policy_update_requirements(...)` — returns required documentation checklist.
+- `apply_cancellation_rules(policy_id)` — evaluates cancellation fee and pro-rata refund.
 
 ---
 

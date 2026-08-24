@@ -7,6 +7,8 @@ db/*.db
 db/chroma/
 db/chroma_eval/
 .pytest_cache/
+router_logs.json
+db/episodic_memory.json
 
 # C extensions
 *.so

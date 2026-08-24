@@ -1,273 +1,218 @@
-"""Human-In-The-Loop (HITL) Node & Escalation Management for State Graphs.
-
-Implements explicit escalation conditions:
-1. Payout amount > $10,000 requiring Senior Claims Officer sign-off.
-2. High-value salvage / emergency towing authorization >= $10,000.
-3. Underwriting override for vessel age > 20 years or luxury valuation >= $500,000.
-4. Confidence score below threshold (< 0.70).
-
-When triggered:
-- Pauses the state graph.
-- Persists exact snapshot.
-- Surfaces task to the Admin on the Web Platform.
-- Resumes execution only upon explicit Admin resolution.
-"""
-
 from __future__ import annotations
 
-import json
-import sqlite3
-import time
-import uuid
-from dataclasses import dataclass, field
-from enum import Enum
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Optional
 
-
-class HITLStatus(str, Enum):
-    PENDING = "PENDING"
-    APPROVED = "APPROVED"
-    REJECTED = "REJECTED"
-
-
-@dataclass
-class HITLTask:
-    task_id: str
-    thread_id: str
-    node_name: str
-    reason: str
-    condition_type: str
-    amount: float
-    context_snapshot: Dict[str, Any]
-    status: HITLStatus = HITLStatus.PENDING
-    admin_notes: str = ""
-    resolved_by: str = ""
-    created_at: str = field(default_factory=lambda: time.strftime("%Y-%m-%d %H:%M:%S"))
-    resolved_at: Optional[str] = None
+from state_graph.models import (
+    GraphState,
+    GraphStatus,
+    HITLRequest,
+    GraphEventType,
+)
+from state_graph.checkpointing import CheckpointManager
 
 
 class HITLManager:
-    """Manages persistent HITL tasks and admin interaction."""
+    """
+    Shared Human-in-the-Loop manager for Harborstone State Graphs.
 
-    def __init__(self, db_path: Optional[str | Path] = None):
-        if db_path is None:
-            base_dir = Path(__file__).resolve().parent.parent / "db"
-            base_dir.mkdir(parents=True, exist_ok=True)
-            self.db_path = str(base_dir / "hitl_tasks.db")
-        else:
-            self.db_path = str(db_path)
-            Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+    Responsibilities:
+    - Create a real HITL request.
+    - Pause the graph.
+    - Persist the paused state using checkpointing.
+    - Accept an explicit human decision.
+    - Resume the graph after the decision.
+    - Persist the resumed state.
 
-        self._init_db()
+    The manager does NOT decide business outcomes.
+    The graph decides what APPROVE / REJECT means.
+    """
 
-    def _get_conn(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self.db_path)
-        conn.row_factory = sqlite3.Row
-        return conn
+    def __init__(self, checkpoint_manager: CheckpointManager) -> None:
+        self.checkpoints = checkpoint_manager
 
-    def _init_db(self) -> None:
-        conn = self._get_conn()
-        try:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS hitl_tasks (
-                    task_id TEXT PRIMARY KEY,
-                    thread_id TEXT NOT NULL,
-                    node_name TEXT NOT NULL,
-                    reason TEXT NOT NULL,
-                    condition_type TEXT NOT NULL,
-                    amount REAL NOT NULL,
-                    context_json TEXT NOT NULL,
-                    status TEXT NOT NULL,
-                    admin_notes TEXT,
-                    resolved_by TEXT,
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                    resolved_at TIMESTAMP
-                );
-            """)
-            conn.commit()
-        finally:
-            conn.close()
+    # ==========================================================
+    # REQUEST HUMAN APPROVAL
+    # ==========================================================
 
-    def create_task(
+    def request_approval(
         self,
-        thread_id: str,
-        node_name: str,
+        state: GraphState,
+        *,
         reason: str,
-        condition_type: str,
-        amount: float,
-        context_snapshot: Dict[str, Any],
-    ) -> str:
-        """Create and persist a new pending HITL task."""
-        task_id = f"HITL-{uuid.uuid4().hex[:8].upper()}"
-        conn = self._get_conn()
-        try:
-            conn.execute(
-                """
-                INSERT INTO hitl_tasks (
-                    task_id, thread_id, node_name, reason, condition_type, 
-                    amount, context_json, status, created_at
-                )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-                """,
-                (
-                    task_id,
-                    thread_id,
-                    node_name,
-                    reason,
-                    condition_type,
-                    amount,
-                    json.dumps(context_snapshot, default=str),
-                    HITLStatus.PENDING.value,
-                ),
-            )
-            conn.commit()
-            return task_id
-        finally:
-            conn.close()
-
-    def get_task(self, task_id: str) -> Optional[HITLTask]:
-        conn = self._get_conn()
-        try:
-            row = conn.execute(
-                "SELECT * FROM hitl_tasks WHERE task_id = ?", (task_id,)
-            ).fetchone()
-            if not row:
-                return None
-            return HITLTask(
-                task_id=row["task_id"],
-                thread_id=row["thread_id"],
-                node_name=row["node_name"],
-                reason=row["reason"],
-                condition_type=row["condition_type"],
-                amount=float(row["amount"]),
-                context_snapshot=json.loads(row["context_json"]),
-                status=HITLStatus(row["status"]),
-                admin_notes=row["admin_notes"] or "",
-                resolved_by=row["resolved_by"] or "",
-                created_at=row["created_at"],
-                resolved_at=row["resolved_at"],
-            )
-        finally:
-            conn.close()
-
-    def get_pending_tasks(self) -> List[HITLTask]:
-        conn = self._get_conn()
-        try:
-            rows = conn.execute(
-                "SELECT * FROM hitl_tasks WHERE status = ? ORDER BY created_at DESC",
-                (HITLStatus.PENDING.value,),
-            ).fetchall()
-            return [
-                HITLTask(
-                    task_id=r["task_id"],
-                    thread_id=r["thread_id"],
-                    node_name=r["node_name"],
-                    reason=r["reason"],
-                    condition_type=r["condition_type"],
-                    amount=float(r["amount"]),
-                    context_snapshot=json.loads(r["context_json"]),
-                    status=HITLStatus(r["status"]),
-                    admin_notes=r["admin_notes"] or "",
-                    resolved_by=r["resolved_by"] or "",
-                    created_at=r["created_at"],
-                    resolved_at=r["resolved_at"],
-                )
-                for r in rows
-            ]
-        finally:
-            conn.close()
-
-    def list_all_tasks(self) -> List[HITLTask]:
-        conn = self._get_conn()
-        try:
-            rows = conn.execute(
-                "SELECT * FROM hitl_tasks ORDER BY created_at DESC"
-            ).fetchall()
-            return [
-                HITLTask(
-                    task_id=r["task_id"],
-                    thread_id=r["thread_id"],
-                    node_name=r["node_name"],
-                    reason=r["reason"],
-                    condition_type=r["condition_type"],
-                    amount=float(r["amount"]),
-                    context_snapshot=json.loads(r["context_json"]),
-                    status=HITLStatus(r["status"]),
-                    admin_notes=r["admin_notes"] or "",
-                    resolved_by=r["resolved_by"] or "",
-                    created_at=r["created_at"],
-                    resolved_at=r["resolved_at"],
-                )
-                for r in rows
-            ]
-        finally:
-            conn.close()
-
-    def resolve_task(
-        self,
-        task_id: str,
-        decision: str,  # "APPROVED" or "REJECTED"
-        admin_notes: str = "",
-        resolved_by: str = "Admin",
-    ) -> Optional[HITLTask]:
-        """Resolve pending task via Admin decision."""
-        status_val = HITLStatus.APPROVED.value if decision.upper() == "APPROVED" else HITLStatus.REJECTED.value
-        conn = self._get_conn()
-        try:
-            conn.execute(
-                """
-                UPDATE hitl_tasks 
-                SET status = ?, admin_notes = ?, resolved_by = ?, resolved_at = datetime('now')
-                WHERE task_id = ?
-                """,
-                (status_val, admin_notes, resolved_by, task_id),
-            )
-            conn.commit()
-            return self.get_task(task_id)
-        finally:
-            conn.close()
-
-    def check_hitl_required(
-        self,
-        node_name: str,
-        state: Dict[str, Any],
-    ) -> Optional[Dict[str, Any]]:
+        prompt: str,
+        allowed_actions: Optional[list[str]] = None,
+        request_id: Optional[str] = None,
+    ) -> GraphState:
         """
-        Evaluate if an explicit HITL condition is met at decision/review nodes.
-        Returns escalation dict if HITL is required, else None.
+        Pause a graph and create a persistent HITL request.
+
+        This represents a genuine human-in-the-loop pause:
+        the graph cannot continue until an external human
+        submits a decision.
         """
-        # Condition 1: Payout or claim amount > $10,000 evaluated at payout_assessment
-        if node_name in ["payout_assessment", "hitl_approval"]:
-            amount = float(state.get("claim_amount") or state.get("amount") or state.get("payout") or 0.0)
-            if amount > 10000.0 and state.get("hitl_decision") is None:
-                return {
-                    "condition_type": "HIGH_VALUE_PAYOUT",
-                    "amount": amount,
-                    "reason": f"Claim payout (${amount:,.2f}) exceeds the $10,000 threshold, requiring Senior Claims Officer sign-off.",
-                }
 
-        # Condition 2: Emergency towing / salvage authorization >= $10,000 evaluated at authorization_check
-        if node_name in ["authorization_check", "hitl_salvage"]:
-            salvage_cost = float(state.get("salvage_cost") or state.get("emergency_cost") or 0.0)
-            if salvage_cost >= 10000.0 and state.get("hitl_decision") is None:
-                return {
-                    "condition_type": "HIGH_VALUE_SALVAGE",
-                    "amount": salvage_cost,
-                    "reason": f"Emergency salvage dispatch fee (${salvage_cost:,.2f}) requires Emergency On-Call Director authorization.",
-                }
+        if state.status == GraphStatus.COMPLETED:
+            raise ValueError("Cannot request HITL for a completed graph.")
 
-        # Condition 3: Underwriting exception (Age > 20 years or Valuation >= $500k) evaluated at underwriting_review
-        if node_name in ["underwriting_review", "hitl_underwriting"]:
-            vessel_age = int(state.get("vessel_age") or (2026 - int(state.get("year_built", 2026))))
-            vessel_val = float(state.get("vessel_value") or state.get("value") or 0.0)
-            needs_override = state.get("request_override", False)
-            
-            if (vessel_age > 20 or vessel_val >= 500000.0) and needs_override and state.get("hitl_decision") is None:
-                return {
-                    "condition_type": "UNDERWRITING_OVERRIDE",
-                    "amount": vessel_val,
-                    "reason": f"Vessel (Age {vessel_age}y, Value ${vessel_val:,.2f}) exceeds standard underwriting limits. Requires Underwriting Director override.",
-                }
+        if state.status == GraphStatus.FAILED:
+            raise ValueError(
+                "Cannot request HITL while the graph is FAILED."
+            )
 
-        return None
+        if state.hitl_request is not None:
+            if state.hitl_request.status == "PENDING":
+                raise ValueError(
+                    "A pending HITL request already exists for this run."
+                )
+
+        actions = allowed_actions or ["APPROVE", "REJECT"]
+
+        request = HITLRequest(
+            request_id=request_id or f"{state.run_id}-hitl-{state.checkpoint_version + 1}",
+            run_id=state.run_id,
+            graph_name=state.graph_name,
+            current_state=state.current_state,
+            reason=reason,
+            prompt=prompt,
+            status="PENDING",
+            allowed_actions=actions,
+        )
+
+        state.hitl_request = request
+        state.status = GraphStatus.PAUSED_FOR_HITL
+
+        state.add_event(
+            GraphEventType.HITL_REQUESTED,
+            from_state=state.current_state,
+            to_state=state.current_state,
+            message="Human approval is required before the graph can continue.",
+            metadata={
+                "request_id": request.request_id,
+                "reason": reason,
+                "allowed_actions": actions,
+            },
+        )
+
+        # Persist the PAUSED state.
+        self.checkpoints.save_checkpoint(state)
+
+        return state
+
+    # ==========================================================
+    # RESOLVE HUMAN DECISION
+    # ==========================================================
+
+    def resolve(
+        self,
+        state: GraphState,
+        *,
+        decision: str,
+        decided_by: str,
+        decision_notes: str = "",
+    ) -> GraphState:
+        """
+        Resolve an existing HITL request.
+
+        The human must explicitly provide one of the actions
+        allowed by the HITL request.
+
+        After the decision:
+            PAUSED_FOR_HITL -> RUNNING
+
+        The graph itself is responsible for deciding the next
+        business state.
+        """
+
+        if state.status != GraphStatus.PAUSED_FOR_HITL:
+            raise ValueError(
+                "Graph is not paused for HITL."
+            )
+
+        if state.hitl_request is None:
+            raise ValueError(
+                "No HITL request exists for this graph run."
+            )
+
+        request = state.hitl_request
+
+        if request.status != "PENDING":
+            raise ValueError(
+                f"HITL request is already {request.status}."
+            )
+
+        decision = decision.upper().strip()
+
+        allowed_actions = {
+            action.upper()
+            for action in request.allowed_actions
+        }
+
+        if decision not in allowed_actions:
+            raise ValueError(
+                f"Invalid HITL decision '{decision}'. "
+                f"Allowed actions: {sorted(allowed_actions)}"
+            )
+
+        if not decided_by.strip():
+            raise ValueError(
+                "A human decision must identify who made the decision."
+            )
+
+        # Store the human decision.
+        request.status = "RESOLVED"
+        request.decision = decision
+        request.decided_by = decided_by
+        request.decision_notes = decision_notes
+
+        state.add_event(
+            GraphEventType.HITL_RESOLVED,
+            from_state=state.current_state,
+            to_state=state.current_state,
+            message=f"Human decision received: {decision}",
+            metadata={
+                "request_id": request.request_id,
+                "decision": decision,
+                "decided_by": decided_by,
+                "decision_notes": decision_notes,
+            },
+        )
+
+        # The graph can now continue.
+        state.status = GraphStatus.RUNNING
+
+        state.add_event(
+            GraphEventType.RESUME,
+            from_state=state.current_state,
+            to_state=state.current_state,
+            message="Graph resumed after human decision.",
+            metadata={
+                "request_id": request.request_id,
+            },
+        )
+
+        # Persist the resumed state.
+        self.checkpoints.save_checkpoint(state)
+
+        return state
+
+    # ==========================================================
+    # READ PENDING REQUEST
+    # ==========================================================
+
+    @staticmethod
+    def get_pending_request(
+        state: GraphState,
+    ) -> Optional[HITLRequest]:
+        """
+        Return the pending HITL request for a graph run.
+
+        Returns None if there is no pending request.
+        """
+
+        if state.hitl_request is None:
+            return None
+
+        if state.hitl_request.status != "PENDING":
+            return None
+
+        return state.hitl_request

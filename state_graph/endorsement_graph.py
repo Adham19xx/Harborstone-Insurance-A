@@ -25,7 +25,7 @@ from typing import Any, Dict, Optional
 
 from .engine import StateGraph, END
 from .checkpointing import StateCheckpointer
-from .hitl import HITLManager
+from .hitl_sqlite import HITLManager
 from .ticket_system import TicketManager
 
 

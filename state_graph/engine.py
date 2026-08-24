@@ -17,7 +17,7 @@ from enum import Enum
 from typing import Any, Callable, Dict, List, Optional
 
 from .checkpointing import StateCheckpointer
-from .hitl import HITLManager, HITLStatus
+from .hitl_sqlite import HITLManager, HITLStatus
 from .ticket_system import TicketManager, TicketStatus
 
 END = "__END__"
